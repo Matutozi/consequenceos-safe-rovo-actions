@@ -12,17 +12,31 @@ export async function moveIssue(issueKey: string, toStatus: string): Promise<Iss
   const list = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
     headers: { Accept: 'application/json' },
   });
-  if (!list.ok) return { issueKey, moved: false, reason: `Jira could not read it (HTTP ${list.status}).` };
+  if (!list.ok) return { issueKey, ok: false, reason: `Jira could not read it (HTTP ${list.status}).` };
   const { transitions } = (await list.json()) as { transitions?: JiraTransition[] };
   const transitionId = pickTransition(transitions, toStatus);
-  if (!transitionId) return { issueKey, moved: false, reason: `It cannot be moved to "${toStatus}" from its current status.` };
+  if (!transitionId) return { issueKey, ok: false, reason: `It cannot be moved to "${toStatus}" from its current status.` };
 
   const done = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({ transition: { id: transitionId } }),
   });
-  return done.ok ? { issueKey, moved: true } : { issueKey, moved: false, reason: `Jira refused the move (HTTP ${done.status}).` };
+  return done.ok ? { issueKey, ok: true } : { issueKey, ok: false, reason: `Jira refused the move (HTTP ${done.status}).` };
+}
+
+// Delete one issue, as the user, so Jira checks their "Delete issues"
+// permission. deleteSubtasks is never set: Jira then refuses an issue that
+// has subtasks (HTTP 400) instead of deleting more than was asked for.
+export async function deleteIssue(issueKey: string): Promise<IssueOutcome> {
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}`, { method: 'DELETE' });
+  if (response.status === 204) return { issueKey, ok: true };
+  const reason: Record<number, string> = {
+    400: 'It has subtasks, and this action never deletes subtasks.',
+    403: 'You do not have permission to delete it.',
+    404: 'It does not exist, or you cannot see it.',
+  };
+  return { issueKey, ok: false, reason: reason[response.status] ?? `Jira refused to delete it (HTTP ${response.status}).` };
 }
 
 // Returns true if the comment was added. A failed notice never changes the

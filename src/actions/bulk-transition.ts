@@ -50,7 +50,14 @@ export function pickTransition(transitions: JiraTransition[] | undefined, toStat
   return match?.id ?? null;
 }
 
-export type IssueOutcome = { issueKey: string; moved: true } | { issueKey: string; moved: false; reason: string };
+// What happened to one issue (moved, or deleted), and why not if it failed.
+export type IssueOutcome = { issueKey: string; ok: true } | { issueKey: string; ok: false; reason: string };
+
+export function splitOutcomes(outcomes: IssueOutcome[]) {
+  const done = outcomes.filter((o) => o.ok).map((o) => o.issueKey);
+  const failed = outcomes.flatMap((o) => (o.ok ? [] : [{ issueKey: o.issueKey, reason: o.reason }]));
+  return { done, failed };
+}
 
 export interface MoveResult {
   status: 'moved' | 'partly_moved' | 'not_moved';
@@ -60,13 +67,12 @@ export interface MoveResult {
 }
 
 export function toMoveResult(toStatus: string, outcomes: IssueOutcome[]): MoveResult {
-  const moved = outcomes.filter((o) => o.moved).map((o) => o.issueKey);
-  const notMoved = outcomes.flatMap((o) => (o.moved ? [] : [{ issueKey: o.issueKey, reason: o.reason }]));
+  const { done: moved, failed: notMoved } = splitOutcomes(outcomes);
   const status = notMoved.length === 0 ? 'moved' : moved.length === 0 ? 'not_moved' : 'partly_moved';
   return { status, toStatus, moved, notMoved };
 }
 
-// The comment the app adds to each affected issue when a move is held, in
+// The comment the app adds to each affected issue when an action is held, in
 // Atlassian Document Format (Jira's rich-text JSON).
 export function heldComment(summary: string, reasons: string[], pageUrl: string) {
   const text = (t: string) => ({ type: 'text', text: t });

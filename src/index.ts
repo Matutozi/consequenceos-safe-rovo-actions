@@ -1,10 +1,12 @@
 import api, { route } from '@forge/api';
 import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './actions/bulk-transition';
+import { toDeleteResult } from './actions/delete-issues';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
 import { ACTIONS, CATALOG } from './app-config';
-import { addComment, approvalPageUrl, moveIssue } from './forge/jira';
+import { addComment, approvalPageUrl, deleteIssue, moveIssue } from './forge/jira';
 import { decider } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
+import { describeCall } from './gate/catalog';
 import { IdentityError, resolveActor } from './gate/identity';
 import type { Decision } from './gate/types';
 
@@ -69,7 +71,7 @@ export async function bulkTransition(payload: ActionPayload, invocation?: unknow
     const args = { issueKeys, toStatus };
     const decision = await decider.decide(makeActionCall(actor, ACTIONS.BULK_TRANSITION, args));
     logDecision(ACTIONS.BULK_TRANSITION, decision);
-    if (decision.verdict === 'ask') return held(decision, issueKeys, CATALOG[ACTIONS.BULK_TRANSITION]?.describe?.(args) ?? '');
+    if (decision.verdict === 'ask') return held(decision, issueKeys, describeCall(CATALOG, ACTIONS.BULK_TRANSITION, args));
     if (decision.verdict !== 'allow') return notAllowed(decision);
 
     // Allowed: run it now, once. One at a time, so a failure stops nothing
@@ -78,6 +80,29 @@ export async function bulkTransition(payload: ActionPayload, invocation?: unknow
     for (const issueKey of issueKeys) outcomes.push(await moveIssue(issueKey, toStatus));
     const result = toMoveResult(toStatus, outcomes);
     console.log(`bulk-transition: moved=${result.moved.length} notMoved=${result.notMoved.length}`);
+    return result;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// Rovo action "delete-issues" (actionVerb DELETE): delete issues for good.
+// Irreversible, so the policy always holds it for a person's approval.
+export async function deleteIssues(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const issueKeys = parseIssueKeys(payload?.issueKeys);
+    const actor = resolveActor(payload?.context, invocation);
+
+    const args = { issueKeys };
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.DELETE_ISSUES, args));
+    logDecision(ACTIONS.DELETE_ISSUES, decision);
+    if (decision.verdict === 'ask') return held(decision, issueKeys, describeCall(CATALOG, ACTIONS.DELETE_ISSUES, args));
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    const outcomes = [];
+    for (const issueKey of issueKeys) outcomes.push(await deleteIssue(issueKey));
+    const result = toDeleteResult(outcomes);
+    console.log(`delete-issues: deleted=${result.deleted.length} notDeleted=${result.notDeleted.length}`);
     return result;
   } catch (e) {
     return handleError(e);

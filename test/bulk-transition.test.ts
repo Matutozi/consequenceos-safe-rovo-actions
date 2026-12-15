@@ -7,6 +7,7 @@ import {
   pickTransition,
   toMoveResult,
 } from '../src/actions/bulk-transition';
+import { toDeleteResult } from '../src/actions/delete-issues';
 import { InputError } from '../src/actions/open-issues';
 import { ACTIONS } from '../src/app-config';
 import { argsHash } from '../src/gate/canonical';
@@ -72,8 +73,8 @@ describe('pickTransition', () => {
 
 describe('toMoveResult', () => {
   it('reports moved, partly moved and not moved', () => {
-    const ok = { issueKey: 'SAFE-1', moved: true as const };
-    const no = { issueKey: 'SAFE-2', moved: false as const, reason: 'No.' };
+    const ok = { issueKey: 'SAFE-1', ok: true as const };
+    const no = { issueKey: 'SAFE-2', ok: false as const, reason: 'No.' };
     expect(toMoveResult('Done', [ok]).status).toBe('moved');
     expect(toMoveResult('Done', [ok, no])).toEqual({
       status: 'partly_moved',
@@ -93,5 +94,19 @@ describe('heldComment', () => {
     expect(json).toContain('Move 6 issues to Done');
     expect(json).toContain('Moves more than 5 issues at once.');
     expect(json).toContain('"href":"https://x.example/page"');
+  });
+});
+
+describe('toDeleteResult', () => {
+  it('reports deleted, partly deleted and not deleted', () => {
+    const ok = { issueKey: 'SAFE-9', ok: true as const };
+    const no = { issueKey: 'SAFE-10', ok: false as const, reason: 'It has subtasks.' };
+    expect(toDeleteResult([ok]).status).toBe('deleted');
+    expect(toDeleteResult([ok, no])).toEqual({
+      status: 'partly_deleted',
+      deleted: ['SAFE-9'],
+      notDeleted: [{ issueKey: 'SAFE-10', reason: 'It has subtasks.' }],
+    });
+    expect(toDeleteResult([no]).status).toBe('not_deleted');
   });
 });
