@@ -15,10 +15,12 @@ interface ActionError {
 }
 
 // Rovo action "summarise-open-issues" (actionVerb GET).
-export async function summariseOpenIssues(payload: ActionPayload): Promise<unknown> {
-  // Day 1: log only the names of the fields Forge passes in, to learn the
-  // payload shape on a live site. Never the values.
+export async function summariseOpenIssues(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  // Temporary: log only the NAMES of the fields Forge passes in, to find
+  // where the user's accountId is. Never the values.
   console.log('summarise-open-issues payload keys:', Object.keys(payload ?? {}));
+  console.log('summarise-open-issues payload.context keys:', keysOf(payload?.context));
+  console.log('summarise-open-issues second argument keys:', keysOf(invocation));
 
   try {
     const projectKey = parseProjectKey(payload?.projectKey);
@@ -43,6 +45,10 @@ export async function summariseOpenIssues(payload: ActionPayload): Promise<unkno
     // so swallowing it here would hide that prompt.
     throw e;
   }
+}
+
+function keysOf(value: unknown): string[] | string {
+  return value && typeof value === 'object' ? Object.keys(value) : typeof value;
 }
 
 function error(message: string): ActionError {
