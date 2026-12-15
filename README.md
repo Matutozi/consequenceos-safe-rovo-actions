@@ -38,7 +38,10 @@ the whole hash chain and says either "Chain intact" or which entry was changed.
 ## Try it
 
 **Before you start:**
-- a Jira Cloud site with Rovo turned on
+- **a Jira Cloud site with Rovo**: a Standard, Premium or Enterprise plan, a trial of one, or a
+  Forge demo site (`forge install --demo-site`). The **Free plan does not include Rovo**. The
+  app still installs there and the Agent approvals page works, but there is no Ask Rovo to
+  reach the agent.
 - Jira administrator rights (needed to approve)
 
 **Steps:**
