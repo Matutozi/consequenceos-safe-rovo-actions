@@ -53,6 +53,18 @@ describe('gate', () => {
     expect(await approvals.gate(moveSeven, why)).toMatchObject({ state: 'pending', created: true });
   });
 
+  it("does not let one person use another person's approval for the same call", async () => {
+    await approvals.gate(moveSix, why);
+    await approvals.decide('apr_1', 'approve', 'approver');
+    const sameCallOtherPerson = makeActionCall('someone-else', moveSix.action, moveSix.args);
+    expect(sameCallOtherPerson.argsHash).toBe(moveSix.argsHash);
+
+    const theirs = await approvals.gate(sameCallOtherPerson, why);
+    expect(theirs).toMatchObject({ state: 'pending', created: true, approval: { id: 'apr_2', actor: 'someone-else' } });
+    // The first person's approval is still there for them, once.
+    expect((await approvals.gate(moveSix, why)).state).toBe('approved');
+  });
+
   it('blocks a rejected call, then lets it be asked for again after the decision window', async () => {
     await approvals.gate(moveSix, why);
     await approvals.decide('apr_1', 'reject', 'approver');

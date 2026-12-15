@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { canonicalJson, sha256Hex } from './canonical';
 import type { KeyValueStore } from './store';
 import type { ActionCall, JsonObject, JsonValue, Level } from './types';
 
-// Approvals for held ("ask") actions, bound to one exact call: the action
-// name plus the hash of its arguments.
+// Approvals for held ("ask") actions, bound to one exact call by one person:
+// who asked, the action name and the hash of its arguments. An approval
+// for Alice's call can't be used by Bob making the same call.
 //
 // Records are written once and never edited. The decision and the use are
 // separate records created with the store's atomic createIfAbsent, so there
@@ -11,7 +13,8 @@ import type { ActionCall, JsonObject, JsonValue, Level } from './types';
 // two retries arrive, at the same moment.
 //
 //   apr:<id>                the request: action, arguments, hash, who asked, why
-//   apr-latest:<argsHash>   the newest request for exactly this call
+//   apr-latest:<callKey>    the newest request for exactly this call by this
+//                           person (callKey = hash of [actor, argsHash])
 //   apr-decision:<id>       { approved | rejected, by, at, selfApproved }
 //   apr-used:<id>           { at }   the one run this approval allowed
 //   apr-open:<id>           index of requests to show on the approval page;
@@ -109,7 +112,7 @@ export function createApprovals(options: {
   return {
     async gate(call, why) {
       const at = now();
-      const latestId = await store.get(`apr-latest:${call.argsHash}`);
+      const latestId = await store.get(`apr-latest:${callKey(call)}`);
       if (typeof latestId === 'string') {
         const latest = await load(latestId, at);
         if (latest?.status === 'pending') return { state: 'pending', approval: latest, created: false };
@@ -137,7 +140,7 @@ export function createApprovals(options: {
         decideBy: at + DECIDE_WITHIN_MS,
       };
       await store.set(`apr:${record.id}`, json(record));
-      await store.set(`apr-latest:${call.argsHash}`, record.id);
+      await store.set(`apr-latest:${callKey(call)}`, record.id);
       await store.set(`apr-open:${record.id}`, record.id, DECIDE_WITHIN_MS / 1000);
       const approval = await load(record.id, at);
       if (!approval) throw new Error('The new approval request could not be read back.');
@@ -180,6 +183,11 @@ export function createApprovals(options: {
       return decided;
     },
   };
+}
+
+// One key per person and exact call. Hashed so account IDs don't shape keys.
+function callKey(call: ActionCall): string {
+  return sha256Hex(canonicalJson([call.actor, call.argsHash]));
 }
 
 // The records above hold only strings, numbers, booleans, null, lists and
