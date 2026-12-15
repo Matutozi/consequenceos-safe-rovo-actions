@@ -91,26 +91,6 @@ export function createApprovalPage(options: {
     };
   }
 
-  async function recordDecision(decided: RequestView, viewer: string): Promise<boolean> {
-    if (!audit) return true;
-    try {
-      await audit.append({
-        type: 'approval',
-        actor: viewer,
-        action: decided.action,
-        summary: decided.summary,
-        argsHash: decided.argsHash,
-        approvalId: decided.id,
-        decision: decided.status === 'rejected' ? 'rejected' : 'approved',
-        requestedBy: decided.requestedBy,
-        selfApproved: decided.selfApproved,
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   return {
     async load(viewerInput: unknown): Promise<PageData> {
       const viewer = requireViewer(viewerInput);
@@ -126,23 +106,48 @@ export function createApprovalPage(options: {
       if (decision !== 'approve' && decision !== 'reject') throw new PageError('Choose approve or reject.');
       if (!(await canDecide(viewer))) throw new PageError('Only Jira administrators can approve or reject agent actions.');
 
-      try {
-        const decided = view(await approvals.decide(id, decision, viewer), viewer);
-        let message =
-          decision === 'reject'
-            ? 'Rejected. The agent will be told no if it asks again.'
-            : `Approved${decided.selfApproved ? ' (your own request, recorded as self-approved)' : ''}. ` +
-              'Ask the agent again with the same request within 30 minutes and it will run once.';
-        if (!(await recordDecision(decided, viewer))) {
-          // The decision stands. The agent's run (or refusal) is still written
-          // to the log, with who approved it, before anything happens.
-          message += ' The audit log could not record this decision; the run itself will still be recorded.';
+      const current = await approvals.get(id);
+      if (!current) throw new PageError('There is no approval request with that ID.');
+      if (current.status !== 'pending') throw new PageError(`This request is already ${current.status}.`);
+      const summary = describeCall(catalog, current.action, current.args);
+      const entry = { actor: viewer, action: current.action, summary, argsHash: current.argsHash, approvalId: id };
+
+      // Written to the audit log first, then saved: a decision that can't be
+      // recorded is not made (fail closed).
+      if (audit) {
+        try {
+          await audit.append({
+            type: 'approval',
+            ...entry,
+            decision: decision === 'approve' ? 'approved' : 'rejected',
+            requestedBy: current.actor,
+            selfApproved: decision === 'approve' && viewer === current.actor,
+          });
+        } catch {
+          throw new PageError('The decision could not be written to the audit log, so nothing was decided. Try again.');
         }
-        return { request: decided, message };
+      }
+
+      let decided: RequestView;
+      try {
+        decided = view(await approvals.decide(id, decision, viewer), viewer);
       } catch (error) {
+        const reason = error instanceof ApprovalError ? error.message : 'The decision could not be saved.';
+        if (audit) {
+          // Mark the entry above as not taken effect. If even this fails, the
+          // log shows a decision that the approval record doesn't: the
+          // approval record wins, and the run is logged with who approved it.
+          await audit.append({ type: 'approval-void', ...entry, reason }).catch(() => undefined);
+        }
         if (error instanceof ApprovalError) throw new PageError(error.message);
         throw error;
       }
+      const message =
+        decision === 'reject'
+          ? 'Rejected. The agent will be told no if it asks again.'
+          : `Approved${decided.selfApproved ? ' (your own request, recorded as self-approved)' : ''}. ` +
+            'Ask the agent again with the same request within 30 minutes and it will run once.';
+      return { request: decided, message };
     },
   };
 }

@@ -102,6 +102,7 @@ function RequestCard(props: {
 type LozengeAppearance = 'success' | 'moved' | 'removed' | 'default';
 
 function outcome(e: AuditEntry): { label: string; appearance: LozengeAppearance } {
+  if (e.type === 'approval-void') return { label: 'Did not take effect', appearance: 'default' };
   if (e.type === 'approval') {
     return e.decision === 'approved' ? { label: 'Approved', appearance: 'success' } : { label: 'Rejected', appearance: 'removed' };
   }
@@ -111,8 +112,10 @@ function outcome(e: AuditEntry): { label: string; appearance: LozengeAppearance 
 }
 
 function details(e: AuditEntry): string {
+  if (e.type === 'approval-void') return `The decision above did not take effect: ${e.reason}`;
   if (e.type === 'approval') {
-    return e.selfApproved ? 'Decided on their own request (self-approved).' : 'Decided on a request by someone else.';
+    if (e.actor !== e.requestedBy) return 'Decided on a request by someone else.';
+    return e.selfApproved ? 'Decided on their own request (self-approved).' : 'Decided on their own request.';
   }
   const parts = [...e.reasons];
   if (e.approvedBy) parts.push(e.selfApproved ? 'Ran on a self-approval.' : 'Ran on an approval.');

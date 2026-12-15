@@ -44,6 +44,18 @@ export type AuditEvent =
       decision: 'approved' | 'rejected';
       requestedBy: string;
       selfApproved: boolean;
+    }
+  | {
+      // The approval entry just before this one was written, but saving the
+      // decision then failed (for example someone else decided first), so
+      // it did not take effect.
+      type: 'approval-void';
+      actor: string;
+      action: string;
+      summary: string;
+      argsHash: string;
+      approvalId: string;
+      reason: string;
     };
 
 export type AuditEntry = AuditEvent & { seq: number; at: number; prevHash: string; hash: string };

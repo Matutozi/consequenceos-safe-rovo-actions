@@ -150,7 +150,7 @@ describe('the decider writes every decision first', () => {
 
     const entries = await audit.readAll();
     expect(verifyChain(entries)).toEqual({ ok: true, count: 5 });
-    expect(entries.map((e) => (e.type === 'decision' ? e.verdict : e.decision))).toEqual([
+    expect(entries.map((e) => (e.type === 'decision' ? e.verdict : e.type === 'approval' ? e.decision : e.type))).toEqual([
       'allow',
       'ask',
       'approved',
@@ -194,18 +194,37 @@ describe('the approval page', () => {
     expect(data.audit?.error).toMatch(/could not be read/);
   });
 
-  it('keeps a decision that could not be recorded, and says so', async () => {
+  async function held() {
     const approvals = createApprovals({ store });
     const page = createApprovalPage({ approvals, catalog: CATALOG, isApprover: async () => true, audit });
-    const { approval } = await approvals.gate(makeActionCall('requester', ACTIONS.BULK_TRANSITION, { issueKeys: ['SAFE-1'], toStatus: 'Done' }), {
-      rule: 'x',
-      reasons: ['y'],
-      level: 'reversible',
-      score: 10,
-    });
+    const call = makeActionCall('requester', ACTIONS.BULK_TRANSITION, { issueKeys: ['SAFE-1'], toStatus: 'Done' });
+    const { approval } = await approvals.gate(call, { rule: 'x', reasons: ['y'], level: 'reversible', score: 10 });
+    return { approvals, page, id: approval.id };
+  }
+
+  it('writes the decision to the log before saving it', async () => {
+    const { page, id } = await held();
+    await page.decide('admin', { id, decision: 'reject' });
+    const [entry] = await audit.readAll();
+    expect(entry).toMatchObject({ type: 'approval', decision: 'rejected', actor: 'admin', requestedBy: 'requester', selfApproved: false });
+  });
+
+  it('decides nothing when the decision cannot be written to the log', async () => {
+    const { approvals, page, id } = await held();
     store.failWhen((op, key) => key.startsWith('audit:') && op === 'createIfAbsent');
-    const result = await page.decide('admin', { id: approval.id, decision: 'approve' });
-    expect(result.request.status).toBe('approved');
-    expect(result.message).toMatch(/audit log could not record this decision/);
+    await expect(page.decide('admin', { id, decision: 'approve' })).rejects.toThrow(/nothing was decided/);
+    store.failWhen(null);
+    expect((await approvals.get(id))?.status).toBe('pending');
+  });
+
+  it('marks a logged decision that could not be saved as not taken effect', async () => {
+    const { page, id } = await held();
+    store.failWhen((op, key) => op === 'createIfAbsent' && key.startsWith('apr-decision:'));
+    await expect(page.decide('admin', { id, decision: 'approve' })).rejects.toThrow();
+    store.failWhen(null);
+    const entries = await audit.readAll();
+    expect(entries.map((e) => e.type)).toEqual(['approval', 'approval-void']);
+    expect(entries[1]).toMatchObject({ approvalId: id, reason: 'The decision could not be saved.' });
+    expect(verifyChain(entries)).toEqual({ ok: true, count: 2 });
   });
 });
