@@ -3,7 +3,7 @@ import { ApprovalError, createApprovals, DECIDE_WITHIN_MS, USE_WITHIN_MS } from 
 import { makeActionCall } from '../src/gate/canonical';
 import { createMemoryStore } from '../src/gate/store';
 
-const why = { rule: 'big-bulk-moves-need-approval', reasons: ['Moves more than 5 issues at once.'], level: 'reversible' as const, score: 60 };
+const why = { rule: 'high-score-changes-need-approval', reasons: ['Its consequence score is above 50 out of 100.'], level: 'reversible' as const, score: 60 };
 const moveSix = makeActionCall('requester', 'bulk-transition', { issueKeys: ['A', 'B', 'C', 'D', 'E', 'F'], toStatus: 'Done' });
 
 let clock: number;

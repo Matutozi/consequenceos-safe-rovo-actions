@@ -5,7 +5,7 @@ import { createApprovals } from '../src/gate/approvals';
 import { makeActionCall } from '../src/gate/canonical';
 import { createMemoryStore } from '../src/gate/store';
 
-const why = { rule: 'big-bulk-moves-need-approval', reasons: ['Moves more than 5 issues at once.'], level: 'reversible' as const, score: 60 };
+const why = { rule: 'high-score-changes-need-approval', reasons: ['Its consequence score is above 50 out of 100.'], level: 'reversible' as const, score: 60 };
 const keys = (n: number) => Array.from({ length: n }, (_, i) => `SAFE-${i + 1}`);
 const call = (actor: string, n = 6) => makeActionCall(actor, ACTIONS.BULK_TRANSITION, { issueKeys: keys(n), toStatus: 'Done' });
 

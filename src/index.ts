@@ -58,7 +58,8 @@ export async function summariseOpenIssues(payload: ActionPayload, invocation?: u
 }
 
 // Rovo action "bulk-transition" (actionVerb UPDATE): move issues to a status.
-// More than BULK_THRESHOLD issues waits for a person's approval.
+// A move with a consequence score above ASK_ABOVE_SCORE (more than 5 issues)
+// waits for a person's approval.
 export async function bulkTransition(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
   try {
     const issueKeys = parseIssueKeys(payload?.issueKeys);

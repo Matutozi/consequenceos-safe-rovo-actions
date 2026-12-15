@@ -22,7 +22,7 @@ beforeEach(() => {
 describe('LocalDecider with approvals', () => {
   it('holds a risky call, then allows it once after approval', async () => {
     const held = await decider.decide(bigMove);
-    expect(held).toMatchObject({ verdict: 'ask', rule: 'big-bulk-moves-need-approval', newRequest: true });
+    expect(held).toMatchObject({ verdict: 'ask', rule: 'high-score-changes-need-approval', newRequest: true });
     expect(held.approvalId).toMatch(/^apr_/);
 
     // Asking again while it waits points at the same request, not a new one.
