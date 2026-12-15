@@ -38,7 +38,7 @@ modules:
 app:
   runtime:
     name: nodejs26.x
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/b7427b26-11f0-4c01-93f8-24387227ac8e
 
 permissions:
   scopes:
