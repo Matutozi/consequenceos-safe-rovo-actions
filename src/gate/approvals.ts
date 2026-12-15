@@ -14,6 +14,8 @@ import type { ActionCall, JsonObject, JsonValue, Level } from './types';
 //   apr-latest:<argsHash>   the newest request for exactly this call
 //   apr-decision:<id>       { approved | rejected, by, at, selfApproved }
 //   apr-used:<id>           { at }   the one run this approval allowed
+//   apr-open:<id>           index of requests to show on the approval page;
+//                           storage deletes it when the decision window ends
 
 export const DECIDE_WITHIN_MS = 24 * 60 * 60 * 1000; // a person has 24 hours to decide
 export const USE_WITHIN_MS = 30 * 60 * 1000; // an approval can be used for 30 minutes
@@ -70,6 +72,8 @@ export interface Approvals {
   // is ready, this uses it up: the caller must then run the action once.
   gate(call: ActionCall, why: { rule: string | null; reasons: string[]; level: Level | null; score: number | null }): Promise<GateResult>;
   get(id: string): Promise<Approval | null>;
+  // Requests still waiting for a decision, oldest first (for the page).
+  listPending(limit?: number): Promise<Approval[]>;
   // Record one person's decision. Who may decide is checked by the caller
   // (the approval page); this only makes sure there is one decision.
   decide(id: string, decision: 'approve' | 'reject', approver: string): Promise<Approval>;
@@ -134,12 +138,22 @@ export function createApprovals(options: {
       };
       await store.set(`apr:${record.id}`, json(record));
       await store.set(`apr-latest:${call.argsHash}`, record.id);
+      await store.set(`apr-open:${record.id}`, record.id, DECIDE_WITHIN_MS / 1000);
       const approval = await load(record.id, at);
       if (!approval) throw new Error('The new approval request could not be read back.');
       return { state: 'pending', approval, created: true };
     },
 
     get: (id) => load(id, now()),
+
+    async listPending(limit = 100) {
+      const at = now();
+      const entries = await store.list('apr-open:', limit);
+      const loaded = await Promise.all(entries.map((e) => (typeof e.value === 'string' ? load(e.value, at) : null)));
+      return loaded
+        .filter((a): a is Approval => a !== null && a.status === 'pending')
+        .sort((a, b) => a.createdAt - b.createdAt);
+    },
 
     async decide(id, decision, approver) {
       if (decision !== 'approve' && decision !== 'reject') {

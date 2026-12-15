@@ -8,6 +8,8 @@ export interface ActionSpec {
   level: Level;
   // Throw if the arguments can't be scored; the decider then denies.
   score(args: JsonObject): number;
+  // The call in plain words, for the approval page and the audit log.
+  describe?(args: JsonObject): string;
 }
 
 export type Catalog = Readonly<Record<string, ActionSpec>>;

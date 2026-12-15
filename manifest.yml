@@ -32,9 +32,23 @@ modules:
           required: true
           description: The Jira project key, for example SAFE.
 
+  jira:globalPage:
+    - key: agent-approvals
+      title: Agent approvals
+      resource: approvals-ui
+      render: native
+      resolver:
+        function: approvals-resolver-fn
+
   function:
     - key: summarise-issues-fn
       handler: index.summariseOpenIssues
+    - key: approvals-resolver-fn
+      handler: index.approvalsResolver
+
+resources:
+  - key: approvals-ui
+    path: src/frontend/approvals.tsx
 
 app:
   runtime:

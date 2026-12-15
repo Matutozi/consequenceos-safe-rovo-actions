@@ -6,16 +6,20 @@ import type { JsonValue } from './types';
 
 export interface KeyValueStore {
   get(key: string): Promise<JsonValue | undefined>;
-  set(key: string, value: JsonValue): Promise<void>;
+  // ttlSeconds: let storage delete the key after this long (for indexes).
+  set(key: string, value: JsonValue, ttlSeconds?: number): Promise<void>;
   // Atomic insert: true if this call created the key, false if it already
   // existed. Of two calls racing for the same key, exactly one gets true.
   createIfAbsent(key: string, value: JsonValue): Promise<boolean>;
+  // Keys starting with prefix, at most limit of them. May lag a moment
+  // behind writes, so use it for display, never for decisions.
+  list(prefix: string, limit: number): Promise<Array<{ key: string; value: JsonValue }>>;
 }
 
-type Op = 'get' | 'set' | 'createIfAbsent';
+type Op = 'get' | 'set' | 'createIfAbsent' | 'list';
 
 // An in-memory store for tests. `failWhen` makes chosen calls throw, to test
-// that the gate fails closed when storage breaks.
+// that the gate fails closed when storage breaks. TTLs are ignored.
 export function createMemoryStore() {
   const data = new Map<string, JsonValue>();
   let failWhen: ((op: Op, key: string) => boolean) | null = null;
@@ -43,6 +47,14 @@ export function createMemoryStore() {
       if (data.has(key)) return false;
       data.set(key, structuredClone(value));
       return true;
+    },
+    async list(prefix: string, limit: number) {
+      check('list', prefix);
+      return [...data.keys()]
+        .filter((k) => k.startsWith(prefix))
+        .sort()
+        .slice(0, limit)
+        .map((key) => ({ key, value: structuredClone(data.get(key)) as JsonValue }));
     },
   } satisfies KeyValueStore & Record<string, unknown>;
 }

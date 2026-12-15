@@ -1,18 +1,15 @@
 import api, { route } from '@forge/api';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
-import { ACTIONS, CATALOG, POLICY } from './app-config';
-import { createKvsStore } from './forge/kvs-store';
-import { createApprovals } from './gate/approvals';
+import { ACTIONS } from './app-config';
+import { decider } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
 import { IdentityError, resolveActor } from './gate/identity';
-import { createLocalDecider } from './gate/local-decider';
 import type { Decision } from './gate/types';
 
 // Forge function handlers. They hold the Forge-specific code; the logic they
-// call lives in plain modules under src/actions and src/gate.
+// call lives in plain modules under src/actions, src/gate and src/approval-page.
 
-const approvals = createApprovals({ store: createKvsStore() });
-const decider = createLocalDecider({ catalog: CATALOG, policy: POLICY, approvals });
+export { handler as approvalsResolver } from './forge/approval-resolver';
 
 interface ActionPayload {
   projectKey?: unknown;
@@ -33,6 +30,7 @@ export async function summariseOpenIssues(payload: ActionPayload, invocation?: u
     const actor = resolveActor(payload?.context, invocation);
 
     const decision = await decider.decide(makeActionCall(actor, ACTIONS.SUMMARISE_OPEN_ISSUES, { projectKey }));
+    logDecision(ACTIONS.SUMMARISE_OPEN_ISSUES, decision);
     if (decision.verdict !== 'allow') return notAllowed(decision);
 
     const query = new URLSearchParams({
@@ -60,6 +58,12 @@ export async function summariseOpenIssues(payload: ActionPayload, invocation?: u
     // so swallowing it here would hide that prompt. Nothing has run.
     throw e;
   }
+}
+
+// One line per decision: the verdict and the rule, never account IDs,
+// arguments or approval links.
+function logDecision(action: string, decision: Decision) {
+  console.log(`decision: ${decision.verdict} action=${action} rule=${decision.rule ?? 'none'}`);
 }
 
 function notAllowed(decision: Decision): ActionReply {

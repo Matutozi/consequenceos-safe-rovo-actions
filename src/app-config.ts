@@ -12,13 +12,21 @@ export const ACTIONS = {
 export const BULK_THRESHOLD = 5;
 
 export const CATALOG: Catalog = {
-  [ACTIONS.SUMMARISE_OPEN_ISSUES]: { level: 'read', score: () => 0 },
+  [ACTIONS.SUMMARISE_OPEN_ISSUES]: {
+    level: 'read',
+    score: () => 0,
+    describe: (args) => `Summarise the open issues in ${String(args.projectKey)}`,
+  },
   // Built in a later step. Scored by how many issues it moves.
   [ACTIONS.BULK_TRANSITION]: {
     level: 'reversible',
     score(args) {
       if (!Array.isArray(args.issueKeys)) throw new Error('issueKeys must be a list');
       return Math.min(100, args.issueKeys.length * 10);
+    },
+    describe(args) {
+      const keys = Array.isArray(args.issueKeys) ? args.issueKeys.map(String) : [];
+      return `Move ${keys.length} issue${keys.length === 1 ? '' : 's'} to ${String(args.toStatus)}: ${keys.join(', ')}`;
     },
   },
 };
