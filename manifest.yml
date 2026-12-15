@@ -10,7 +10,8 @@ modules:
         project key (for example SAFE), then summarise the result for the user: how many issues are
         open, the highest-priority ones, and anything unassigned.
 
-        If the action result has status "error", tell the user the message and do not invent issues.
+        If the action result's status is not "ok" (for example "error", "denied" or "needs_approval"),
+        nothing was read: tell the user the message as it is and do not invent issues.
         If moreNotShown is true, say that only the first issues were read.
       conversationStarters:
         - Summarise the open issues in a project
