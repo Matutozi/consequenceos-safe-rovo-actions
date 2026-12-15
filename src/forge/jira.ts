@@ -1,9 +1,10 @@
 import api, { getAppContext, route } from '@forge/api';
 import { type IssueOutcome, type JiraTransition, pickTransition } from '../actions/bulk-transition';
 
-// Jira calls for the actions. Changes are made AS THE USER (asUser), so an
-// agent can never do more than the person it acts for. Notices are posted
-// AS THE APP (asApp), so it is clear they come from ConsequenceOS Guard.
+// Jira calls for the actions. Everything that touches an issue is done AS
+// THE USER (asUser), so an agent can never do more than the person it acts
+// for, and Jira's own permissions apply to every issue key it names. Only
+// the site address is read as the app.
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
@@ -40,9 +41,10 @@ export async function deleteIssue(issueKey: string): Promise<IssueOutcome> {
 }
 
 // Returns true if the comment was added. A failed notice never changes the
-// decision: the action stays held either way.
+// decision: the action stays held either way. Posted as the user, so nobody
+// can make the app comment on an issue they can't see or comment on.
 export async function addComment(issueKey: string, body: unknown): Promise<boolean> {
-  const response = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({ body }),
