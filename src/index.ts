@@ -1,6 +1,8 @@
 import api, { route } from '@forge/api';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
 import { ACTIONS, CATALOG, POLICY } from './app-config';
+import { createKvsStore } from './forge/kvs-store';
+import { createApprovals } from './gate/approvals';
 import { makeActionCall } from './gate/canonical';
 import { IdentityError, resolveActor } from './gate/identity';
 import { createLocalDecider } from './gate/local-decider';
@@ -9,7 +11,8 @@ import type { Decision } from './gate/types';
 // Forge function handlers. They hold the Forge-specific code; the logic they
 // call lives in plain modules under src/actions and src/gate.
 
-const decider = createLocalDecider({ catalog: CATALOG, policy: POLICY });
+const approvals = createApprovals({ store: createKvsStore() });
+const decider = createLocalDecider({ catalog: CATALOG, policy: POLICY, approvals });
 
 interface ActionPayload {
   projectKey?: unknown;

@@ -40,6 +40,7 @@ describe('LocalDecider', () => {
       argsHash: c.argsHash,
       level: 'read',
       score: 0,
+      approvalId: null,
     });
   });
 

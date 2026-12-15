@@ -26,6 +26,7 @@ export interface Decision {
   argsHash: string;
   level: Level | null;
   score: number | null; // consequence score 0-100
+  approvalId: string | null; // the approval request this decision waits on or used
 }
 
 // The port. LocalDecider (in Forge) and EngineDecider (stretch) implement it;
