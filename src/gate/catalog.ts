@@ -1,3 +1,4 @@
+import { canonicalJson } from './canonical';
 import type { JsonObject, Level } from './types';
 
 // What the gate knows about each action: how much damage it can do (level)
@@ -18,4 +19,20 @@ export type Catalog = Readonly<Record<string, ActionSpec>>;
 // something that isn't really in the catalog.
 export function findAction(catalog: Catalog, name: string): ActionSpec | undefined {
   return Object.hasOwn(catalog, name) ? catalog[name] : undefined;
+}
+
+// The call in plain words, for people reading the approval page and the
+// audit log. Falls back to the raw arguments if the action can't say.
+export function describeCall(catalog: Catalog, action: string, args: JsonObject): string {
+  try {
+    const text = findAction(catalog, action)?.describe?.(args);
+    if (typeof text === 'string') return text;
+  } catch {
+    // fall through
+  }
+  try {
+    return `${action} ${canonicalJson(args)}`;
+  } catch {
+    return action;
+  }
 }

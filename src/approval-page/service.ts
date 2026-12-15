@@ -1,6 +1,6 @@
 import { type Approval, ApprovalError, type Approvals } from '../gate/approvals';
-import { canonicalJson } from '../gate/canonical';
-import { type Catalog, findAction } from '../gate/catalog';
+import { type AuditEntry, type AuditLog, type ChainCheck, verifyChain } from '../gate/audit';
+import { type Catalog, describeCall } from '../gate/catalog';
 import type { JsonObject, Level } from '../gate/types';
 
 // The approval page's backend, as plain TypeScript. The Forge resolver
@@ -32,11 +32,22 @@ export interface RequestView {
   useBy: number | null;
 }
 
+// The audit section, for approvers only: the result of checking the whole
+// chain, and the newest entries.
+export interface AuditView {
+  check: ChainCheck | null; // null if the log could not be read
+  error: string | null;
+  recent: AuditEntry[]; // newest first
+}
+
 export interface PageData {
   viewer: string;
   canDecide: boolean;
   requests: RequestView[];
+  audit: AuditView | null;
 }
+
+export const RECENT_AUDIT_ENTRIES = 25;
 
 const APPROVAL_ID = /^apr_[A-Za-z0-9_-]{1,64}$/;
 
@@ -45,8 +56,9 @@ export function createApprovalPage(options: {
   catalog: Catalog;
   // Asks Jira whether this person is a Jira administrator.
   isApprover: (accountId: string) => Promise<boolean>;
+  audit?: AuditLog;
 }) {
-  const { approvals, catalog } = options;
+  const { approvals, catalog, audit } = options;
 
   // If Jira can't confirm the permission, the answer is no (fail closed).
   async function canDecide(viewer: string): Promise<boolean> {
@@ -58,16 +70,10 @@ export function createApprovalPage(options: {
   }
 
   function view(a: Approval, viewer: string): RequestView {
-    let summary: string;
-    try {
-      summary = findAction(catalog, a.action)?.describe?.(a.args) ?? `${a.action} ${canonicalJson(a.args)}`;
-    } catch {
-      summary = `${a.action} ${canonicalJson(a.args)}`;
-    }
     return {
       id: a.id,
       action: a.action,
-      summary,
+      summary: describeCall(catalog, a.action, a.args),
       args: a.args,
       argsHash: a.argsHash,
       requestedBy: a.actor,
@@ -85,11 +91,32 @@ export function createApprovalPage(options: {
     };
   }
 
+  async function recordDecision(decided: RequestView, viewer: string): Promise<boolean> {
+    if (!audit) return true;
+    try {
+      await audit.append({
+        type: 'approval',
+        actor: viewer,
+        action: decided.action,
+        summary: decided.summary,
+        argsHash: decided.argsHash,
+        approvalId: decided.id,
+        decision: decided.status === 'rejected' ? 'rejected' : 'approved',
+        requestedBy: decided.requestedBy,
+        selfApproved: decided.selfApproved,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     async load(viewerInput: unknown): Promise<PageData> {
       const viewer = requireViewer(viewerInput);
       const [allowed, pending] = await Promise.all([canDecide(viewer), approvals.listPending()]);
-      return { viewer, canDecide: allowed, requests: pending.map((a) => view(a, viewer)) };
+      const auditView = allowed && audit ? await readAudit(audit) : null;
+      return { viewer, canDecide: allowed, requests: pending.map((a) => view(a, viewer)), audit: auditView };
     },
 
     async decide(viewerInput: unknown, input: unknown): Promise<{ request: RequestView; message: string }> {
@@ -101,11 +128,16 @@ export function createApprovalPage(options: {
 
       try {
         const decided = view(await approvals.decide(id, decision, viewer), viewer);
-        const message =
+        let message =
           decision === 'reject'
             ? 'Rejected. The agent will be told no if it asks again.'
             : `Approved${decided.selfApproved ? ' (your own request, recorded as self-approved)' : ''}. ` +
               'Ask the agent again with the same request within 30 minutes and it will run once.';
+        if (!(await recordDecision(decided, viewer))) {
+          // The decision stands. The agent's run (or refusal) is still written
+          // to the log, with who approved it, before anything happens.
+          message += ' The audit log could not record this decision; the run itself will still be recorded.';
+        }
         return { request: decided, message };
       } catch (error) {
         if (error instanceof ApprovalError) throw new PageError(error.message);
@@ -113,6 +145,15 @@ export function createApprovalPage(options: {
       }
     },
   };
+}
+
+async function readAudit(audit: AuditLog): Promise<AuditView> {
+  try {
+    const entries = await audit.readAll();
+    return { check: verifyChain(entries), error: null, recent: entries.slice(-RECENT_AUDIT_ENTRIES).reverse() };
+  } catch {
+    return { check: null, error: 'The audit log could not be read, so it was not checked. Try Refresh.', recent: [] };
+  }
 }
 
 function requireViewer(value: unknown): string {

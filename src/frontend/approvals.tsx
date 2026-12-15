@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
+  Code,
+  DynamicTable,
   Heading,
   Inline,
   Lozenge,
@@ -14,7 +16,8 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import type { PageData, RequestView } from '../approval-page/service';
+import type { AuditView, PageData, RequestView } from '../approval-page/service';
+import type { AuditEntry } from '../gate/audit';
 
 // The "Agent approvals" page (jira:globalPage, UI Kit). It shows held agent
 // actions and lets Jira administrators approve or reject them. Everything it
@@ -96,6 +99,91 @@ function RequestCard(props: {
   );
 }
 
+type LozengeAppearance = 'success' | 'moved' | 'removed' | 'default';
+
+function outcome(e: AuditEntry): { label: string; appearance: LozengeAppearance } {
+  if (e.type === 'approval') {
+    return e.decision === 'approved' ? { label: 'Approved', appearance: 'success' } : { label: 'Rejected', appearance: 'removed' };
+  }
+  if (e.verdict === 'allow') return { label: 'Allowed', appearance: 'success' };
+  if (e.verdict === 'ask') return { label: 'Held', appearance: 'moved' };
+  return { label: 'Denied', appearance: 'removed' };
+}
+
+function details(e: AuditEntry): string {
+  if (e.type === 'approval') {
+    return e.selfApproved ? 'Decided on their own request (self-approved).' : 'Decided on a request by someone else.';
+  }
+  const parts = [...e.reasons];
+  if (e.approvedBy) parts.push(e.selfApproved ? 'Ran on a self-approval.' : 'Ran on an approval.');
+  return parts.join(' ');
+}
+
+function AuditSection({ audit }: { audit: AuditView }) {
+  const { check } = audit;
+  return (
+    <Stack space="space.150">
+      <Heading size="small">Audit log</Heading>
+      <Text>
+        Every decision the gate made and every approval, in order. Each entry holds the hash of the one before it, so
+        changing any entry breaks the chain from that point.
+      </Text>
+      {check === null ? (
+        <SectionMessage appearance="error">
+          <Text>{audit.error}</Text>
+        </SectionMessage>
+      ) : check.ok ? (
+        <SectionMessage appearance="success">
+          <Text>Chain intact: all {check.count} entries checked.</Text>
+        </SectionMessage>
+      ) : (
+        <SectionMessage appearance="error" title={`Chain broken at entry ${check.brokenAt}`}>
+          <Text>
+            {check.reason} Entries before {check.brokenAt} are intact; from {check.brokenAt} on they can't be trusted.
+          </Text>
+        </SectionMessage>
+      )}
+      {audit.recent.length === 0 ? null : (
+        <DynamicTable
+          caption={`Newest ${audit.recent.length} entries`}
+          head={{
+            cells: [
+              { key: 'seq', content: '#' },
+              { key: 'at', content: 'When' },
+              { key: 'what', content: 'What' },
+              { key: 'who', content: 'Who' },
+              { key: 'outcome', content: 'Outcome' },
+              { key: 'hash', content: 'Hash' },
+            ],
+          }}
+          rows={audit.recent.map((e) => {
+            const o = outcome(e);
+            return {
+              key: String(e.seq),
+              cells: [
+                { key: 'seq', content: String(e.seq) },
+                { key: 'at', content: when(e.at) },
+                {
+                  key: 'what',
+                  content: (
+                    <Stack space="space.050">
+                      <Text>{e.summary}</Text>
+                      <Text size="small">{details(e)}</Text>
+                    </Stack>
+                  ),
+                },
+                { key: 'who', content: <User accountId={e.actor} /> },
+                { key: 'outcome', content: <Lozenge appearance={o.appearance}>{o.label}</Lozenge> },
+                { key: 'hash', content: <Code>{e.hash.slice(0, 12)}</Code> },
+              ],
+            };
+          })}
+        />
+      )}
+    </Stack>
+  );
+}
+
 function App() {
   const [data, setData] = useState<PageData | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -155,6 +243,7 @@ function App() {
               Refresh
             </Button>
           </Inline>
+          {data.audit ? <AuditSection audit={data.audit} /> : null}
         </Stack>
       )}
     </Stack>
