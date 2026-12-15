@@ -1,114 +1,45 @@
 modules:
   rovo:agent:
-    - key: consequenceos-safe-agent
+    - key: consequenceos-guard
       name: ConsequenceOS Guard
-      description: Moves and comments on Jira work for you, and asks a project administrator first when the move is risky.
+      description: Works on Jira issues for you. Risky actions wait for a person's approval.
       prompt: |
-        You are ConsequenceOS Guard, a Jira operations agent.
+        You are ConsequenceOS Guard, an agent that helps a software team with their Jira work.
 
-        You can add comments to issues and move issues to another status. Always say exactly what you are
-        about to do before invoking an action. Use add-jira-comment for comments and transition-jira-issue
-        to move an issue, for example to Done.
+        To summarise the open issues in a project, call the summarise-open-issues action with the
+        project key (for example SAFE), then summarise the result for the user: how many issues are
+        open, the highest-priority ones, and anything unassigned.
 
-        The app reads the issue from Jira and its change-control policy decides whether a person must approve
-        the action first. You cannot change that decision by describing the issue differently.
-        Never claim an action succeeded unless the action result status is "executed".
-        If the status is "approval_pending", the action has NOT happened. Tell the user, list the riskReasons
-        from the result, and explain that a project administrator other than them can approve it in the
-        "ConsequenceOS approvals" panel on the issue, then press "Run approved action" there or ask you to
-        retry the exact same request.
-        If the status is "blocked" or "unavailable", report the message plainly and do not imply success.
-        If the result says the issue changed after authorization, explain that a new approval is needed.
+        If the action result has status "error", tell the user the message and do not invent issues.
+        If moreNotShown is true, say that only the first issues were read.
       conversationStarters:
-        - Add a comment to a Jira issue
-        - Move a Jira issue to Done
+        - Summarise the open issues in a project
       actions:
-        - add-jira-comment
-        - transition-jira-issue
-
-  rovo:mcp:
-    - key: consequenceos-safe-actions
-      name: ConsequenceOS Safe Actions
-      tools:
-        - add-jira-comment
-        - transition-jira-issue
+        - summarise-open-issues
 
   action:
-    - key: add-jira-comment
-      name: Safely add Jira comment
-      function: add-comment-fn
-      actionVerb: CREATE
+    - key: summarise-open-issues
+      name: Summarise open issues
+      function: summarise-issues-fn
+      actionVerb: GET
       description: |
-        Add a comment to a Jira issue through ConsequenceOS. Routine comments go through immediately.
+        List the open (not Done) issues in one Jira project, highest priority first, so they can be summarised.
       inputs:
-        issueKey:
-          title: Jira issue key
+        projectKey:
+          title: Project key
           type: string
           required: true
-          description: The Jira issue key, for example SAFE-12.
-        comment:
-          title: Comment
-          type: string
-          required: true
-          description: The comment to add to the issue.
-
-    - key: transition-jira-issue
-      name: Safely move Jira issue
-      function: transition-issue-fn
-      actionVerb: UPDATE
-      description: |
-        Move a Jira issue to another status through ConsequenceOS. The app reads the issue's priority, blocking
-        links, linked incidents and release dates; risky moves wait for a project administrator's approval.
-      inputs:
-        issueKey:
-          title: Jira issue key
-          type: string
-          required: true
-          description: The Jira issue key, for example SAFE-12.
-        toStatus:
-          title: Target status
-          type: string
-          required: true
-          description: The status to move the issue to, for example Done or In Progress.
-
-  jira:issuePanel:
-    - key: consequenceos-approvals-panel
-      resource: approvals-ui
-      resolver:
-        function: approvals-resolver-fn
-      render: native
-      title: ConsequenceOS approvals
-      icon: resource:approvals-icon;guard.svg
-
-  jira:globalPage:
-    - key: consequenceos-approval-queue
-      resource: approvals-ui
-      resolver:
-        function: approvals-resolver-fn
-      render: native
-      title: Agent change control
+          description: The Jira project key, for example SAFE.
 
   function:
-    - key: add-comment-fn
-      handler: index.addJiraComment
-    - key: transition-issue-fn
-      handler: index.transitionJiraIssue
-    - key: approvals-resolver-fn
-      handler: index.approvalsResolver
-
-resources:
-  - key: approvals-ui
-    path: src/frontend/index.jsx
-  - key: approvals-icon
-    path: static/icons
+    - key: summarise-issues-fn
+      handler: index.summariseOpenIssues
 
 app:
   runtime:
-    name: nodejs24.x
+    name: nodejs26.x
   id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
 
 permissions:
   scopes:
     - read:jira-work
-    - write:jira-work
-    - storage:app

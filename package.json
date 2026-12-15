@@ -1,30 +1,26 @@
 {
   "name": "consequenceos-safe-rovo-actions",
-  "version": "0.3.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Change control for AI agents in Jira: routine work flows, risky changes need a second person, every change is provable. Runs entirely on Forge.",
-  "type": "module",
+  "description": "Risky actions by Rovo agents need a person's approval, and every decision is recorded.",
+  "license": "Apache-2.0",
   "scripts": {
-    "test": "node --test",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "test:manifest": "node scripts/validate-manifest.mjs",
-    "check": "npm run test:manifest && npm test",
-    "forge:lint": "forge lint",
-    "forge:deploy": "forge deploy",
-    "forge:install": "forge install"
+    "check": "npm run typecheck && npm run test:manifest && npm test"
   },
   "dependencies": {
-    "@forge/api": "8.5.0",
-    "@forge/bridge": "7.3.0",
-    "@forge/kvs": "2.1.2",
-    "@forge/react": "12.5.0",
-    "@forge/resolver": "2.0.2",
-    "react": "18.3.1"
+    "@forge/api": "8.6.0"
   },
   "devDependencies": {
-    "@forge/cli": "15.1.0",
-    "@forge/manifest": "13.9.0"
+    "@forge/cli": "16.1.0",
+    "@forge/manifest": "13.10.0",
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.2",
+    "vitest": "5.1.2"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   }
 }
