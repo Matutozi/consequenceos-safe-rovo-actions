@@ -27,6 +27,7 @@ export interface Decision {
   level: Level | null;
   score: number | null; // consequence score 0-100
   approvalId: string | null; // the approval request this decision waits on or used
+  newRequest: boolean; // true only on the call that created that approval request
 }
 
 // The port. LocalDecider (in Forge) and EngineDecider (stretch) implement it;

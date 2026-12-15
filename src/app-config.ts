@@ -17,7 +17,8 @@ export const CATALOG: Catalog = {
     score: () => 0,
     describe: (args) => `Summarise the open issues in ${String(args.projectKey)}`,
   },
-  // Built in a later step. Scored by how many issues it moves.
+  // Scored by how many issues it moves. issueKeys arrive sorted and unique
+  // (parseIssueKeys), so the same set of issues always has the same hash.
   [ACTIONS.BULK_TRANSITION]: {
     level: 'reversible',
     score(args) {

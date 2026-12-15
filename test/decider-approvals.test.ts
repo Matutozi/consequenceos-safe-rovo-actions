@@ -22,13 +22,17 @@ beforeEach(() => {
 describe('LocalDecider with approvals', () => {
   it('holds a risky call, then allows it once after approval', async () => {
     const held = await decider.decide(bigMove);
-    expect(held).toMatchObject({ verdict: 'ask', rule: 'big-bulk-moves-need-approval' });
+    expect(held).toMatchObject({ verdict: 'ask', rule: 'big-bulk-moves-need-approval', newRequest: true });
     expect(held.approvalId).toMatch(/^apr_/);
+
+    // Asking again while it waits points at the same request, not a new one.
+    const stillHeld = await decider.decide(bigMove);
+    expect(stillHeld).toMatchObject({ verdict: 'ask', approvalId: held.approvalId, newRequest: false });
 
     await approvals.decide(held.approvalId!, 'approve', 'approver');
 
     const allowed = await decider.decide(bigMove);
-    expect(allowed).toMatchObject({ verdict: 'allow', approvalId: held.approvalId });
+    expect(allowed).toMatchObject({ verdict: 'allow', approvalId: held.approvalId, newRequest: false });
     // Single use: asking again starts a new request.
     const again = await decider.decide(bigMove);
     expect(again.verdict).toBe('ask');

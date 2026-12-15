@@ -41,6 +41,7 @@ describe('LocalDecider', () => {
       level: 'read',
       score: 0,
       approvalId: null,
+      newRequest: false,
     });
   });
 

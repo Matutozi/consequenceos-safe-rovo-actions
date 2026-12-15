@@ -21,7 +21,7 @@ export function createLocalDecider(options: { catalog: Catalog; policy: Policy; 
 
   return {
     async decide(call: ActionCall): Promise<Decision> {
-      const base = { argsHash: call.argsHash, level: null, score: null, approvalId: null };
+      const base = { argsHash: call.argsHash, level: null, score: null, approvalId: null, newRequest: false };
       try {
         const spec = findAction(catalog, call.action);
         if (!spec) return deny(base, `"${call.action}" is not an action this app knows.`);
@@ -46,6 +46,7 @@ export function createLocalDecider(options: { catalog: Catalog; policy: Policy; 
           level: spec.level,
           score,
           approvalId: null,
+          newRequest: false,
         };
         if (decision.verdict !== 'ask' || !approvals) return decision;
 
@@ -57,7 +58,12 @@ export function createLocalDecider(options: { catalog: Catalog; policy: Policy; 
         if (gated.state === 'rejected') {
           return { ...decision, verdict: 'deny', approvalId, reasons: [...decision.reasons, 'A person rejected this exact action.'] };
         }
-        return { ...decision, approvalId, reasons: [...decision.reasons, 'Waiting for a person to approve it.'] };
+        return {
+          ...decision,
+          approvalId,
+          newRequest: gated.created,
+          reasons: [...decision.reasons, 'Waiting for a person to approve it.'],
+        };
       } catch {
         return deny(base, 'The gate could not check this action, so it is denied.');
       }
@@ -65,6 +71,6 @@ export function createLocalDecider(options: { catalog: Catalog; policy: Policy; 
   };
 }
 
-function deny(base: Pick<Decision, 'argsHash' | 'level' | 'score' | 'approvalId'>, reason: string): Decision {
+function deny(base: Pick<Decision, 'argsHash' | 'level' | 'score' | 'approvalId' | 'newRequest'>, reason: string): Decision {
   return { verdict: 'deny', rule: null, reasons: [reason], ...base };
 }

@@ -1,6 +1,8 @@
 import api, { route } from '@forge/api';
+import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './actions/bulk-transition';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
-import { ACTIONS } from './app-config';
+import { ACTIONS, CATALOG } from './app-config';
+import { addComment, approvalPageUrl, moveIssue } from './forge/jira';
 import { decider } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
 import { IdentityError, resolveActor } from './gate/identity';
@@ -13,6 +15,8 @@ export { handler as approvalsResolver } from './forge/approval-resolver';
 
 interface ActionPayload {
   projectKey?: unknown;
+  issueKeys?: unknown;
+  toStatus?: unknown;
   context?: unknown;
   [key: string]: unknown;
 }
@@ -20,6 +24,7 @@ interface ActionPayload {
 interface ActionReply {
   status: 'error' | 'denied' | 'needs_approval';
   message: string;
+  approvalPage?: string;
 }
 
 // Rovo action "summarise-open-issues" (actionVerb GET).
@@ -48,16 +53,75 @@ export async function summariseOpenIssues(payload: ActionPayload, invocation?: u
     }
     return toResult(projectKey, await response.json());
   } catch (e) {
-    if (e instanceof InputError) return reply('error', e.message);
-    if (e instanceof IdentityError) {
-      console.warn('Identity check failed:', e.message); // the reason only, never account IDs
-      return reply('denied', `Nothing was done: ${e.message}`);
-    }
-    // Anything else propagates. Forge's docs say an uncaught asUser()
-    // authorisation error is what prompts the user to grant the app access,
-    // so swallowing it here would hide that prompt. Nothing has run.
-    throw e;
+    return handleError(e);
   }
+}
+
+// Rovo action "bulk-transition" (actionVerb UPDATE): move issues to a status.
+// More than BULK_THRESHOLD issues waits for a person's approval.
+export async function bulkTransition(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const issueKeys = parseIssueKeys(payload?.issueKeys);
+    const toStatus = parseToStatus(payload?.toStatus);
+    const actor = resolveActor(payload?.context, invocation);
+
+    const args = { issueKeys, toStatus };
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.BULK_TRANSITION, args));
+    logDecision(ACTIONS.BULK_TRANSITION, decision);
+    if (decision.verdict === 'ask') return held(decision, issueKeys, CATALOG[ACTIONS.BULK_TRANSITION]?.describe?.(args) ?? '');
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    // Allowed: run it now, once. One at a time, so a failure stops nothing
+    // else and each issue's outcome is reported.
+    const outcomes = [];
+    for (const issueKey of issueKeys) outcomes.push(await moveIssue(issueKey, toStatus));
+    const result = toMoveResult(toStatus, outcomes);
+    console.log(`bulk-transition: moved=${result.moved.length} notMoved=${result.notMoved.length}`);
+    return result;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// The call waits for approval. The reply carries a link to the Agent
+// approvals page; the first time, each affected issue also gets a comment so
+// people watching those issues know. Links are never logged.
+async function held(decision: Decision, issueKeys: string[], summary: string): Promise<ActionReply> {
+  const base = notAllowed(decision);
+  let pageUrl: string;
+  try {
+    pageUrl = await approvalPageUrl();
+  } catch (e) {
+    console.warn('Could not work out the approval page address:', (e as Error).name);
+    return { ...base, message: `${base.message} A Jira administrator can approve it on the Agent approvals page (Apps menu).` };
+  }
+  if (decision.newRequest) {
+    const body = heldComment(summary, decision.reasons, pageUrl);
+    for (const issueKey of issueKeys) {
+      try {
+        await addComment(issueKey, body);
+      } catch (e) {
+        console.warn('Adding the held-action comment failed:', (e as Error).name);
+      }
+    }
+  }
+  return {
+    ...base,
+    message: `${base.message} A Jira administrator can approve it at ${pageUrl}. After approval, ask again with the same request within 30 minutes.`,
+    approvalPage: pageUrl,
+  };
+}
+
+function handleError(e: unknown): ActionReply {
+  if (e instanceof InputError) return reply('error', e.message);
+  if (e instanceof IdentityError) {
+    console.warn('Identity check failed:', e.message); // the reason only, never account IDs
+    return reply('denied', `Nothing was done: ${e.message}`);
+  }
+  // Anything else propagates. Forge's docs say an uncaught asUser()
+  // authorisation error is what prompts the user to grant the app access,
+  // so swallowing it here would hide that prompt.
+  throw e;
 }
 
 // One line per decision: the verdict and the rule, never account IDs,

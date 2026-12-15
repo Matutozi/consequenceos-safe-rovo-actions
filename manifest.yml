@@ -13,10 +13,22 @@ modules:
         If the action result's status is not "ok" (for example "error", "denied" or "needs_approval"),
         nothing was read: tell the user the message as it is and do not invent issues.
         If moreNotShown is true, say that only the first issues were read.
+
+        To move issues to a status, call the bulk-transition action with the issue keys as one
+        comma-separated text (for example "SAFE-1, SAFE-2") and the status name (for example Done).
+        Never call it again on your own to retry: only call it when the user asks.
+        - status "moved": say which issues were moved.
+        - status "partly_moved" or "not_moved": say which were moved and, for each issue in notMoved,
+          why it was not.
+        - status "needs_approval": nothing was moved. Tell the user the message as it is, including
+          the approval page link, and that they can ask you again after a Jira administrator approves.
+        - status "denied" or "error": nothing was moved. Tell the user the message as it is.
       conversationStarters:
         - Summarise the open issues in a project
+        - Move some issues to Done
       actions:
         - summarise-open-issues
+        - bulk-transition
 
   action:
     - key: summarise-open-issues
@@ -32,6 +44,25 @@ modules:
           required: true
           description: The Jira project key, for example SAFE.
 
+    - key: bulk-transition
+      name: Move issues to a status
+      function: bulk-transition-fn
+      actionVerb: UPDATE
+      description: |
+        Move up to 25 Jira issues to one status, for example Done. Moving more than 5 issues at once
+        waits for a Jira administrator's approval.
+      inputs:
+        issueKeys:
+          title: Issue keys
+          type: string
+          required: true
+          description: The issue keys, separated by commas, for example "SAFE-1, SAFE-2, SAFE-3".
+        toStatus:
+          title: Status
+          type: string
+          required: true
+          description: The status to move the issues to, for example Done.
+
   jira:globalPage:
     - key: agent-approvals
       title: Agent approvals
@@ -43,6 +74,8 @@ modules:
   function:
     - key: summarise-issues-fn
       handler: index.summariseOpenIssues
+    - key: bulk-transition-fn
+      handler: index.bulkTransition
     - key: approvals-resolver-fn
       handler: index.approvalsResolver
 
@@ -58,4 +91,5 @@ app:
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
     - storage:app
