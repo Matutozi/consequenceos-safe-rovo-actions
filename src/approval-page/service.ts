@@ -1,6 +1,7 @@
 import { type Approval, ApprovalError, type Approvals } from '../gate/approvals';
 import { type AuditEntry, type AuditLog, type ChainCheck, verifyChain } from '../gate/audit';
 import { type Catalog, describeCall } from '../gate/catalog';
+import { type FactoryFloor, factoryFloor } from './factory-floor';
 import type { JsonObject, Level, ScorePart } from '../gate/types';
 
 // The approval page's backend, as plain TypeScript. The Forge resolver
@@ -39,6 +40,7 @@ export interface AuditView {
   check: ChainCheck | null; // null if the log could not be read
   error: string | null;
   recent: AuditEntry[]; // newest first
+  floor: FactoryFloor | null; // what the agent did in each stage; null if the log could not be read
 }
 
 export interface PageData {
@@ -157,9 +159,14 @@ export function createApprovalPage(options: {
 async function readAudit(audit: AuditLog): Promise<AuditView> {
   try {
     const entries = await audit.readAll();
-    return { check: verifyChain(entries), error: null, recent: entries.slice(-RECENT_AUDIT_ENTRIES).reverse() };
+    return {
+      check: verifyChain(entries),
+      error: null,
+      recent: entries.slice(-RECENT_AUDIT_ENTRIES).reverse(),
+      floor: factoryFloor(entries),
+    };
   } catch {
-    return { check: null, error: 'The audit log could not be read, so it was not checked. Try Refresh.', recent: [] };
+    return { check: null, error: 'The audit log could not be read, so it was not checked. Try Refresh.', recent: [], floor: null };
   }
 }
 

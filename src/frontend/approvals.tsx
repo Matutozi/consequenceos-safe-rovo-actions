@@ -17,6 +17,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import type { AuditView, PageData, RequestView } from '../approval-page/service';
+import type { FactoryFloor, StageView } from '../approval-page/factory-floor';
 import type { AuditEntry } from '../gate/audit';
 
 // The "Agent approvals" page (jira:globalPage, UI Kit). It shows held agent
@@ -33,6 +34,15 @@ const card = xcss({
   borderWidth: 'border.width',
   borderRadius: 'border.radius',
   padding: 'space.200',
+});
+
+const stageCard = xcss({
+  borderColor: 'color.border',
+  borderStyle: 'solid',
+  borderWidth: 'border.width',
+  borderRadius: 'border.radius',
+  padding: 'space.150',
+  minWidth: '220px',
 });
 
 // Calls the resolver. invoke() returns the resolver's reply as is (or as
@@ -146,6 +156,54 @@ function ScoreCell({ entry: e }: { entry: AuditEntry }) {
     <Stack space="space.050">
       <Text>{e.score}/100</Text>
       {parts.length > 0 ? <Text size="small">{parts.map((p) => `+${p.points} ${p.label}`).join(' · ')}</Text> : null}
+    </Stack>
+  );
+}
+
+const VERDICT_LABEL = { allow: 'allowed', ask: 'held', deny: 'denied' } as const;
+
+function StageCard({ stage: s }: { stage: StageView }) {
+  const decided = s.approved + s.rejected;
+  return (
+    <Box xcss={stageCard}>
+      <Stack space="space.100">
+        <Heading size="xsmall">{s.label}</Heading>
+        <Inline space="space.050" shouldWrap>
+          <Lozenge appearance="success">{s.allowed} allowed</Lozenge>
+          <Lozenge appearance="moved">{s.held} held</Lozenge>
+          {s.denied > 0 ? <Lozenge appearance="removed">{s.denied} denied</Lozenge> : null}
+        </Inline>
+        <Text>
+          {decided === 0
+            ? 'No approvals yet.'
+            : `${s.approved} approved, ${s.rejected} rejected; ${s.ranOnApproval} ran on an approval.`}
+        </Text>
+        {s.latest ? (
+          <Text>
+            Latest: {s.latest.summary} ({VERDICT_LABEL[s.latest.verdict]}
+            {s.latest.score === null ? '' : `, score ${s.latest.score}`})
+          </Text>
+        ) : (
+          <Text>Nothing yet.</Text>
+        )}
+      </Stack>
+    </Box>
+  );
+}
+
+function FloorSection({ floor }: { floor: FactoryFloor }) {
+  return (
+    <Stack space="space.150">
+      <Heading size="small">Factory floor</Heading>
+      <Text>
+        What the agent did in each stage, from the audit log: {floor.decisions} decisions, {floor.held} held for a
+        person, {floor.approvals} approved or rejected ({floor.selfApproved} by the person who asked).
+      </Text>
+      <Inline space="space.150" shouldWrap>
+        {floor.stages.map((s) => (
+          <StageCard key={s.stage} stage={s} />
+        ))}
+      </Inline>
     </Stack>
   );
 }
@@ -275,6 +333,7 @@ function App() {
               Refresh
             </Button>
           </Inline>
+          {data.audit?.floor ? <FloorSection floor={data.audit.floor} /> : null}
           {data.audit ? <AuditSection audit={data.audit} /> : null}
         </Stack>
       )}
