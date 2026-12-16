@@ -9,6 +9,7 @@ export const ACTIONS = {
   SUMMARISE_OPEN_ISSUES: 'summarise-open-issues',
   BULK_TRANSITION: 'bulk-transition',
   DELETE_ISSUES: 'delete-issues',
+  CHECK_APPROVALS: 'check-approvals',
 } as const;
 
 // A reversible change with a consequence score above this needs a person's
@@ -44,6 +45,15 @@ export const CATALOG: Catalog = {
     level: 'read',
     score: () => 0,
     describe: (args) => `Summarise the open issues in ${String(args.projectKey)}`,
+  },
+  // Reads the app's own approval records; changes nothing.
+  [ACTIONS.CHECK_APPROVALS]: {
+    level: 'read',
+    score: () => 0,
+    describe: (args) =>
+      Array.isArray(args.issueKeys) && args.issueKeys.length > 0
+        ? `Check recent approval requests for ${keyList(args)}`
+        : 'Check recent approval requests',
   },
   // 10 per issue moved, plus what they touch.
   [ACTIONS.BULK_TRANSITION]: {

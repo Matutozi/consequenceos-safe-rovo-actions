@@ -1,10 +1,11 @@
 import api, { route } from '@forge/api';
 import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './actions/bulk-transition';
+import { toApprovalsResult } from './actions/check-approvals';
 import { toDeleteResult } from './actions/delete-issues';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
 import { ACTIONS, CATALOG } from './app-config';
 import { addComment, approvalPageUrl, deleteIssue, getIssueFacts, moveIssue } from './forge/jira';
-import { decider } from './forge/wiring';
+import { approvals, decider, isJiraAdmin } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
 import { describeCall } from './gate/catalog';
 import { IdentityError, resolveActor } from './gate/identity';
@@ -109,6 +110,31 @@ export async function deleteIssues(payload: ActionPayload, invocation?: unknown)
     for (const issueKey of issueKeys) outcomes.push(await deleteIssue(issueKey));
     const result = toDeleteResult(outcomes);
     console.log(`delete-issues: deleted=${result.deleted.length} notDeleted=${result.notDeleted.length}`);
+    return result;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// Rovo action "check-approvals" (actionVerb GET): what happened to recent
+// held requests. People see their own; Jira administrators see everyone's.
+export async function checkApprovals(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const filter = payload?.issueKeys;
+    const issueKeys = typeof filter === 'string' && filter.trim() !== '' ? parseIssueKeys(filter) : [];
+    const actor = resolveActor(payload?.context, invocation);
+
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.CHECK_APPROVALS, { issueKeys }));
+    logDecision(ACTIONS.CHECK_APPROVALS, decision);
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    const [recent, isAdmin] = await Promise.all([approvals.listRecent(), isJiraAdmin().catch(() => false)]);
+    const result = toApprovalsResult(recent, { viewer: actor, isAdmin, catalog: CATALOG, now: Date.now(), issueKeys });
+    try {
+      result.approvalPage = await approvalPageUrl();
+    } catch {
+      // The answer is still useful without the link.
+    }
     return result;
   } catch (e) {
     return handleError(e);

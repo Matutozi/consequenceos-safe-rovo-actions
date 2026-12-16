@@ -17,7 +17,7 @@ import type { ActionCall, JsonObject, JsonValue, Level, ScorePart } from './type
 //                           person (callKey = hash of [actor, argsHash])
 //   apr-decision:<id>       { approved | rejected, by, at, selfApproved }
 //   apr-used:<id>           { at }   the one run this approval allowed
-//   apr-open:<id>           index of requests to show on the approval page;
+//   apr-open:<id>           index of recent requests (page and agent);
 //                           storage deletes it when the decision window ends
 
 export const DECIDE_WITHIN_MS = 24 * 60 * 60 * 1000; // a person has 24 hours to decide
@@ -89,6 +89,9 @@ export interface Approvals {
   get(id: string): Promise<Approval | null>;
   // Requests still waiting for a decision, oldest first (for the page).
   listPending(limit?: number): Promise<Approval[]>;
+  // Requests made in the last 24 hours in any state, newest first (for the
+  // agent's "what's pending?" answer).
+  listRecent(limit?: number): Promise<Approval[]>;
   // Record one person's decision. Who may decide is checked by the caller
   // (the approval page); this only makes sure there is one decision.
   decide(id: string, decision: 'approve' | 'reject', approver: string): Promise<Approval>;
@@ -173,6 +176,13 @@ export function createApprovals(options: {
       return loaded
         .filter((a): a is Approval => a !== null && a.status === 'pending')
         .sort((a, b) => a.createdAt - b.createdAt);
+    },
+
+    async listRecent(limit = 100) {
+      const at = now();
+      const entries = await store.list('apr-open:', limit);
+      const loaded = await Promise.all(entries.map((e) => (typeof e.value === 'string' ? load(e.value, at) : null)));
+      return loaded.filter((a): a is Approval => a !== null).sort((a, b) => b.createdAt - a.createdAt);
     },
 
     async decide(id, decision, approver) {

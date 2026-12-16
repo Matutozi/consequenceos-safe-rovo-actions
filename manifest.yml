@@ -32,13 +32,21 @@ modules:
           notDeleted, why it was not.
         - status "needs_approval", "denied" or "error": nothing was deleted. Tell the user the message
           as it is, including any approval page link.
+
+        When the user asks what is waiting for approval, or whether a request was approved, call the
+        check-approvals action (with issueKeys if they name issues). Tell them, for each request, the
+        summary and the explanation as given. If state is "approved_ask_again", offer to run that exact
+        request now. If count is 0, say there are no requests from the last 24 hours. Give the
+        approvalPage link when something is waiting.
       conversationStarters:
         - Summarise the open issues in a project
         - Move some issues to Done
+        - What is waiting for approval?
       actions:
         - summarise-open-issues
         - bulk-transition
         - delete-issues
+        - check-approvals
 
   action:
     - key: summarise-open-issues
@@ -87,6 +95,20 @@ modules:
           required: true
           description: The issue keys to delete, separated by commas, for example "SAFE-9, SAFE-10".
 
+    - key: check-approvals
+      name: Check approval requests
+      function: check-approvals-fn
+      actionVerb: GET
+      description: |
+        Say what happened to recent held requests (last 24 hours): waiting, approved (ask again to run),
+        rejected, already run or expired. People see their own requests; Jira administrators see all.
+      inputs:
+        issueKeys:
+          title: Issue keys
+          type: string
+          required: false
+          description: Optional. Only requests that touch these issues, for example "SAFE-1, SAFE-2".
+
   jira:globalPage:
     - key: agent-approvals
       title: Agent approvals
@@ -102,6 +124,8 @@ modules:
       handler: index.bulkTransition
     - key: delete-issues-fn
       handler: index.deleteIssues
+    - key: check-approvals-fn
+      handler: index.checkApprovals
     - key: approvals-resolver-fn
       handler: index.approvalsResolver
 

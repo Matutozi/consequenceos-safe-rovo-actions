@@ -18,7 +18,7 @@ export const audit = createAuditLog({ store });
 export const decider = createLocalDecider({ catalog: CATALOG, policy: POLICY, approvals, audit });
 
 // Asked as the person viewing the page (asUser), so Jira answers for them.
-async function isJiraAdmin(): Promise<boolean> {
+export async function isJiraAdmin(): Promise<boolean> {
   const response = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, {
     headers: { Accept: 'application/json' },
   });
