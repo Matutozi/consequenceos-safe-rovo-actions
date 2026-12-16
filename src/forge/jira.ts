@@ -1,5 +1,6 @@
 import api, { getAppContext, route } from '@forge/api';
 import { type IssueOutcome, type JiraTransition, pickTransition } from '../actions/bulk-transition';
+import { FACT_FIELDS, type IssueFacts, issueFactsFrom } from '../actions/consequence';
 
 // Jira calls for the actions. Everything that touches an issue is done AS
 // THE USER (asUser), so an agent can never do more than the person it acts
@@ -7,6 +8,46 @@ import { type IssueOutcome, type JiraTransition, pickTransition } from '../actio
 // the site address is read as the app.
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
+
+// The facts the consequence score needs, read as the user, so only issues
+// they can see count. `missing` lists keys that don't exist or that the
+// user can't see; the caller refuses the whole call then.
+export async function getIssueFacts(issueKeys: string[]): Promise<{ facts: IssueFacts[]; missing: string[] }> {
+  const fields = FACT_FIELDS.join(',');
+  const responses = await Promise.all(
+    issueKeys.map((key) =>
+      api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=${fields}`, { headers: { Accept: 'application/json' } }),
+    ),
+  );
+  const found: Array<Record<string, unknown>> = [];
+  const missing: string[] = [];
+  for (const [i, response] of responses.entries()) {
+    if (response.ok) found.push((await response.json()) as Record<string, unknown>);
+    else if (response.status === 404) missing.push(issueKeys[i] as string);
+    else throw new Error(`Jira could not read ${issueKeys[i]} (HTTP ${response.status})`);
+  }
+  const inSprint = await issuesInActiveSprints(found.map((issue) => String(issue.key)));
+  const facts = found.map((issue) => issueFactsFrom(issue, inSprint)).filter((f): f is IssueFacts => f !== null);
+  return { facts, missing };
+}
+
+// Which of these issues are in an open sprint, or null if Jira can't say
+// (for example a site or project without sprints).
+async function issuesInActiveSprints(keys: string[]): Promise<Set<string> | null> {
+  if (keys.length === 0) return new Set();
+  // The keys were checked against a strict pattern (parseIssueKeys).
+  const query = new URLSearchParams({
+    jql: `issuekey in (${keys.join(', ')}) AND sprint in openSprints()`,
+    fields: 'summary',
+    maxResults: String(keys.length),
+  });
+  const response = await api.asUser().requestJira(route`/rest/api/3/search/jql?${query}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) return null;
+  const body = (await response.json()) as { issues?: Array<{ key?: unknown }> };
+  return new Set((body.issues ?? []).map((i) => i.key).filter((k): k is string => typeof k === 'string'));
+}
 
 // Move one issue. Never throws for a Jira refusal: it reports why instead.
 export async function moveIssue(issueKey: string, toStatus: string): Promise<IssueOutcome> {

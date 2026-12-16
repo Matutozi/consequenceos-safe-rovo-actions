@@ -19,8 +19,26 @@ wording.
 | Action | Level | Consequence score | Gate |
 |---|---|---|---|
 | Summarise open issues | read | 0 | always allowed |
-| Move issues to a status | reversible | 10 per issue | allowed up to 50 (5 issues), held above |
-| Delete issues | irreversible | 50 + 10 per issue | always held, even for one issue |
+| Move issues to a status | reversible | 10 per issue, plus context | allowed up to 50, held above |
+| Delete issues | irreversible | 50 + 10 per issue, plus context | always held, even for one issue |
+
+**Context** is what the issues are connected to, read from Jira as the user before the gate
+decides. Each item adds points:
+
+| Context | Points |
+|---|---|
+| Highest priority | +10 per issue |
+| High priority | +5 per issue |
+| Linked issues | +2 per link |
+| Has subtasks | +5 per issue |
+| In an active sprint | +5 per issue |
+| Watched by 3 or more people | +3 per issue |
+
+So moving four plain tasks (40) runs straight away, while moving the same four when one is a
+Highest-priority bug with three links (56) waits for approval. The approval page shows the
+breakdown line by line. If the score rises after approval (someone links more issues), the
+approval isn't used and the move is held again. If any issue doesn't exist or the user can't
+see it, nothing is done.
 
 When an action is held:
 
@@ -51,8 +69,8 @@ the whole hash chain and says either "Chain intact" or which entry was changed.
 2. **Make a test project** with a few issues, for example key `SAFE`.
 3. **Open Ask Rovo** in Jira and choose the agent **ConsequenceOS Guard**. Then try:
    - *Summarise the open issues in SAFE*. It is allowed.
-   - *Move SAFE-1 to In Progress*. It is allowed: score 10.
-   - *Move SAFE-1, SAFE-2, SAFE-3, SAFE-4, SAFE-5, SAFE-6 to Done*. It is held: score 60.
+   - *Move SAFE-1 to In Progress*. It is allowed: score 10, plus a little for its context.
+   - *Move SAFE-1, SAFE-2, SAFE-3, SAFE-4, SAFE-5, SAFE-6 to Done*. It is held: score 60 or more.
      Open the link, approve, then send the same sentence again and it runs. Send it a third
      time and it is held again, because each approval works once.
    - *Delete SAFE-9*. Use a throwaway issue. It is always held.

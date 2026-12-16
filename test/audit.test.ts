@@ -12,6 +12,7 @@ import {
   verifyChain,
 } from '../src/gate/audit';
 import { makeActionCall } from '../src/gate/canonical';
+import { plainFacts } from './facts';
 import { createLocalDecider } from '../src/gate/local-decider';
 import { createMemoryStore } from '../src/gate/store';
 import type { JsonValue } from '../src/gate/types';
@@ -135,7 +136,8 @@ describe('verifyChain', () => {
 
 describe('the decider writes every decision first', () => {
   const keys = (n: number) => Array.from({ length: n }, (_, i) => `SAFE-${i + 1}`);
-  const move = (n: number) => makeActionCall('requester', ACTIONS.BULK_TRANSITION, { issueKeys: keys(n), toStatus: 'Done' });
+  const move = (n: number) =>
+    makeActionCall('requester', ACTIONS.BULK_TRANSITION, { issueKeys: keys(n), toStatus: 'Done' }, plainFacts(keys(n)));
 
   it('records allow, ask, approval-backed allow and deny, with self-approval', async () => {
     const approvals = createApprovals({ store });

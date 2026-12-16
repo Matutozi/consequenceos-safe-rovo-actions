@@ -1,6 +1,6 @@
 import { canonicalJson, sha256Hex } from './canonical';
 import type { KeyValueStore } from './store';
-import type { JsonValue, Level, Verdict } from './types';
+import type { JsonValue, Level, ScorePart, Verdict } from './types';
 
 // The audit log: every gate decision and every approval decision, in order,
 // as a hash chain. Each entry holds the hash of the entry before it, and its
@@ -30,6 +30,7 @@ export type AuditEvent =
       reasons: string[];
       level: Level | null;
       score: number | null;
+      scoreParts?: ScorePart[]; // absent in entries written before scores had parts
       approvalId: string | null;
       approvedBy: string | null; // set when an approval let this call run
       selfApproved: boolean;

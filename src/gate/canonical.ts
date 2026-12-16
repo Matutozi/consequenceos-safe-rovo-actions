@@ -56,7 +56,7 @@ export function argsHash(action: string, args: JsonObject): string {
   return sha256Hex(canonicalJson({ action, args }));
 }
 
-export function makeActionCall(actor: string, action: string, args: JsonObject): ActionCall {
+export function makeActionCall(actor: string, action: string, args: JsonObject, facts?: JsonObject): ActionCall {
   if (!actor) throw new CanonicalJsonError('actor is required');
   if (!action) throw new CanonicalJsonError('action is required');
   // Round-trip through canonical JSON so the call holds a plain copy that
@@ -65,5 +65,7 @@ export function makeActionCall(actor: string, action: string, args: JsonObject):
   if (copy === null || typeof copy !== 'object' || Array.isArray(copy)) {
     throw new CanonicalJsonError('args must be an object');
   }
-  return { actor, action, args: copy, argsHash: argsHash(action, copy) };
+  const call: ActionCall = { actor, action, args: copy, argsHash: argsHash(action, copy) };
+  if (facts !== undefined) call.facts = JSON.parse(canonicalJson(facts)) as JsonObject;
+  return call;
 }

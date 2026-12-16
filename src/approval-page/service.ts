@@ -1,7 +1,7 @@
 import { type Approval, ApprovalError, type Approvals } from '../gate/approvals';
 import { type AuditEntry, type AuditLog, type ChainCheck, verifyChain } from '../gate/audit';
 import { type Catalog, describeCall } from '../gate/catalog';
-import type { JsonObject, Level } from '../gate/types';
+import type { JsonObject, Level, ScorePart } from '../gate/types';
 
 // The approval page's backend, as plain TypeScript. The Forge resolver
 // (src/forge/approval-resolver.ts) passes in who is looking (from Forge's
@@ -24,6 +24,7 @@ export interface RequestView {
   rule: string | null;
   level: Level | null;
   score: number | null;
+  scoreParts: ScorePart[];
   createdAt: number;
   decideBy: number;
   status: Approval['status'];
@@ -82,6 +83,7 @@ export function createApprovalPage(options: {
       rule: a.rule,
       level: a.level,
       score: a.score,
+      scoreParts: a.scoreParts ?? [],
       createdAt: a.createdAt,
       decideBy: a.decideBy,
       status: a.status,

@@ -17,6 +17,16 @@ export interface ActionCall {
   action: string; // action name, for example "bulk-transition"
   args: JsonObject;
   argsHash: string; // SHA-256 (hex) of the canonical JSON of { action, args }
+  // What the app found out about the things the call touches (for example
+  // each issue's priority and links), for scoring. Not part of the hash:
+  // facts can change, so an approval re-checks the score instead.
+  facts?: JsonObject;
+}
+
+// One line of a consequence score, for example { "1 Highest priority", 10 }.
+export interface ScorePart {
+  label: string;
+  points: number;
 }
 
 export interface Decision {
@@ -26,6 +36,7 @@ export interface Decision {
   argsHash: string;
   level: Level | null;
   score: number | null; // consequence score 0-100
+  scoreParts: ScorePart[]; // how the score was made up
   approvalId: string | null; // the approval request this decision waits on or used
   newRequest: boolean; // true only on the call that created that approval request
 }

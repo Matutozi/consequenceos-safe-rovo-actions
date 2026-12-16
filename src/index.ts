@@ -3,12 +3,12 @@ import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './acti
 import { toDeleteResult } from './actions/delete-issues';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
 import { ACTIONS, CATALOG } from './app-config';
-import { addComment, approvalPageUrl, deleteIssue, moveIssue } from './forge/jira';
+import { addComment, approvalPageUrl, deleteIssue, getIssueFacts, moveIssue } from './forge/jira';
 import { decider } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
 import { describeCall } from './gate/catalog';
 import { IdentityError, resolveActor } from './gate/identity';
-import type { Decision } from './gate/types';
+import type { Decision, JsonObject, JsonValue } from './gate/types';
 
 // Forge function handlers. They hold the Forge-specific code; the logic they
 // call lives in plain modules under src/actions, src/gate and src/approval-page.
@@ -68,8 +68,11 @@ export async function bulkTransition(payload: ActionPayload, invocation?: unknow
     const toStatus = parseToStatus(payload?.toStatus);
     const actor = resolveActor(payload?.context, invocation);
 
+    const facts = await factsOrRefusal(issueKeys);
+    if ('refusal' in facts) return facts.refusal;
+
     const args = { issueKeys, toStatus };
-    const decision = await decider.decide(makeActionCall(actor, ACTIONS.BULK_TRANSITION, args));
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.BULK_TRANSITION, args, facts.value));
     logDecision(ACTIONS.BULK_TRANSITION, decision);
     if (decision.verdict === 'ask') return held(decision, issueKeys, describeCall(CATALOG, ACTIONS.BULK_TRANSITION, args));
     if (decision.verdict !== 'allow') return notAllowed(decision);
@@ -93,8 +96,11 @@ export async function deleteIssues(payload: ActionPayload, invocation?: unknown)
     const issueKeys = parseIssueKeys(payload?.issueKeys);
     const actor = resolveActor(payload?.context, invocation);
 
+    const facts = await factsOrRefusal(issueKeys);
+    if ('refusal' in facts) return facts.refusal;
+
     const args = { issueKeys };
-    const decision = await decider.decide(makeActionCall(actor, ACTIONS.DELETE_ISSUES, args));
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.DELETE_ISSUES, args, facts.value));
     logDecision(ACTIONS.DELETE_ISSUES, decision);
     if (decision.verdict === 'ask') return held(decision, issueKeys, describeCall(CATALOG, ACTIONS.DELETE_ISSUES, args));
     if (decision.verdict !== 'allow') return notAllowed(decision);
@@ -107,6 +113,17 @@ export async function deleteIssues(payload: ActionPayload, invocation?: unknown)
   } catch (e) {
     return handleError(e);
   }
+}
+
+// What the gate needs to score a call on these issues. If any issue doesn't
+// exist or the user can't see it, nothing is done: the gate won't score,
+// and the agent won't touch, what nobody can see.
+async function factsOrRefusal(issueKeys: string[]): Promise<{ value: JsonObject } | { refusal: ActionReply }> {
+  const { facts, missing } = await getIssueFacts(issueKeys);
+  if (missing.length > 0) {
+    return { refusal: reply('error', `These issues don't exist, or you can't see them: ${missing.join(', ')}. Nothing was done.`) };
+  }
+  return { value: { issues: facts as unknown as JsonValue } };
 }
 
 // The call waits for approval. The reply carries a link to the Agent

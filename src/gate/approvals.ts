@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { canonicalJson, sha256Hex } from './canonical';
 import type { KeyValueStore } from './store';
-import type { ActionCall, JsonObject, JsonValue, Level } from './types';
+import type { ActionCall, JsonObject, JsonValue, Level, ScorePart } from './types';
 
 // Approvals for held ("ask") actions, bound to one exact call by one person:
 // who asked, the action name and the hash of its arguments. An approval
@@ -35,8 +35,17 @@ interface ApprovalRecord {
   reasons: string[];
   level: Level | null;
   score: number | null;
+  scoreParts?: ScorePart[]; // absent in requests made before scores had parts
   createdAt: number;
   decideBy: number;
+}
+
+export interface HoldReason {
+  rule: string | null;
+  reasons: string[];
+  level: Level | null;
+  score: number | null;
+  scoreParts?: ScorePart[];
 }
 
 interface DecisionRecord {
@@ -73,7 +82,10 @@ export class ApprovalError extends Error {
 export interface Approvals {
   // What happens to a call the policy says needs a person. If an approval
   // is ready, this uses it up: the caller must then run the action once.
-  gate(call: ActionCall, why: { rule: string | null; reasons: string[]; level: Level | null; score: number | null }): Promise<GateResult>;
+  // An approval is not used if the call's consequence score has risen since
+  // it was approved (the issues gained links, priority, ...): the call is
+  // held again so a person sees the new score.
+  gate(call: ActionCall, why: HoldReason): Promise<GateResult>;
   get(id: string): Promise<Approval | null>;
   // Requests still waiting for a decision, oldest first (for the page).
   listPending(limit?: number): Promise<Approval[]>;
@@ -113,11 +125,15 @@ export function createApprovals(options: {
     async gate(call, why) {
       const at = now();
       const latestId = await store.get(`apr-latest:${callKey(call)}`);
+      let reasons = why.reasons;
       if (typeof latestId === 'string') {
         const latest = await load(latestId, at);
         if (latest?.status === 'pending') return { state: 'pending', approval: latest, created: false };
         if (latest?.status === 'rejected') return { state: 'rejected', approval: latest };
-        if (latest?.status === 'approved') {
+        const rose = latest?.status === 'approved' && (why.score === null || latest.score === null || why.score > latest.score);
+        if (latest && rose) {
+          reasons = [...why.reasons, `Its consequence score rose from ${latest.score ?? '?'} to ${why.score ?? '?'} after it was approved.`];
+        } else if (latest?.status === 'approved') {
           // The atomic step: only one caller can create the "used" record.
           if (await store.createIfAbsent(`apr-used:${latest.id}`, { at })) {
             return { state: 'approved', approval: { ...latest, status: 'used', usedAt: at } };
@@ -133,9 +149,10 @@ export function createApprovals(options: {
         argsHash: call.argsHash,
         actor: call.actor,
         rule: why.rule,
-        reasons: why.reasons,
+        reasons,
         level: why.level,
         score: why.score,
+        scoreParts: why.scoreParts ?? [],
         createdAt: at,
         decideBy: at + DECIDE_WITHIN_MS,
       };

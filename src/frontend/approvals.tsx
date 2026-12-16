@@ -76,6 +76,21 @@ function RequestCard(props: {
         <Text>
           <Strong>Why it was held:</Strong> {r.reasons.join(' ')}
         </Text>
+        {r.scoreParts.length > 0 ? (
+          <Stack space="space.050">
+            <Text>
+              <Strong>How the score was worked out:</Strong>
+            </Text>
+            {r.scoreParts.map((p) => (
+              <Text key={p.label}>
+                {p.points > 0 ? `+${p.points}` : '·'} {p.label}
+              </Text>
+            ))}
+            {r.score === 100 && r.scoreParts.reduce((n, p) => n + p.points, 0) > 100 ? (
+              <Text size="small">Capped at 100.</Text>
+            ) : null}
+          </Stack>
+        ) : null}
         <Text>
           Decide by {when(r.decideBy)}. Approval ID {r.id}.
         </Text>

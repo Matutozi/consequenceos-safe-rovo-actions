@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, ASK_ABOVE_SCORE, CATALOG, POLICY } from '../src/app-config';
 import { makeActionCall } from '../src/gate/canonical';
+import type { JsonObject } from '../src/gate/types';
+import { plainFacts } from './facts';
 import { createLocalDecider } from '../src/gate/local-decider';
 
 // The app's real policy, checked end to end through the decider.
 const decider = createLocalDecider({ catalog: CATALOG, policy: POLICY });
-const decide = (action: string, args = {}) => decider.decide(makeActionCall('acc-1', action, args));
+// Moves and deletes get plain facts for their issues, as the handler would.
+const decide = (action: string, args: JsonObject = {}) =>
+  decider.decide(
+    makeActionCall('acc-1', action, args, Array.isArray(args.issueKeys) ? plainFacts(args.issueKeys as string[]) : undefined),
+  );
 const keys = (n: number) => Array.from({ length: n }, (_, i) => `SAFE-${i + 1}`);
 
 describe('app policy', () => {

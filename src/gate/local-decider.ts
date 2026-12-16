@@ -1,7 +1,7 @@
 import type { Approval, Approvals } from './approvals';
 import type { AuditLog } from './audit';
 import { argsHash } from './canonical';
-import { type Catalog, describeCall, findAction } from './catalog';
+import { type Catalog, describeCall, findAction, scoreCall } from './catalog';
 import { evaluate, type Policy, validatePolicy } from './policy';
 import type { ActionCall, Decider, Decision } from './types';
 
@@ -40,7 +40,7 @@ export function createLocalDecider(options: {
         return { decision: deny(base, 'The arguments do not match their hash.') };
       }
 
-      const score = spec.score(call.args);
+      const { total: score, parts: scoreParts } = scoreCall(spec, call.args, call.facts);
       if (!Number.isFinite(score) || score < 0 || score > 100) {
         return { decision: deny(base, `The consequence score ${score} is outside 0-100.`) };
       }
@@ -53,6 +53,7 @@ export function createLocalDecider(options: {
         argsHash: call.argsHash,
         level: spec.level,
         score,
+        scoreParts,
         approvalId: null,
         newRequest: false,
       };
@@ -69,7 +70,9 @@ export function createLocalDecider(options: {
         const reasons = [...decision.reasons, 'A person rejected this exact action.'];
         return { decision: { ...decision, verdict: 'deny', approvalId, reasons }, approval };
       }
-      const reasons = [...decision.reasons, 'Waiting for a person to approve it.'];
+      // The request's own reasons: they can say more than the policy (for
+      // example that the score rose after an earlier approval).
+      const reasons = [...approval.reasons, 'Waiting for a person to approve it.'];
       return { decision: { ...decision, approvalId, newRequest: gated.created, reasons }, approval };
     } catch {
       return { decision: deny(base, 'The gate could not check this action, so it is denied.') };
@@ -93,6 +96,7 @@ export function createLocalDecider(options: {
           reasons: decision.reasons,
           level: decision.level,
           score: decision.score,
+          scoreParts: decision.scoreParts,
           approvalId: decision.approvalId,
           approvedBy: ranOnApproval ? approval.decidedBy : null,
           selfApproved: ranOnApproval ? approval.selfApproved : false,
@@ -105,8 +109,8 @@ export function createLocalDecider(options: {
   };
 }
 
-function baseOf(call: ActionCall): Pick<Decision, 'argsHash' | 'level' | 'score' | 'approvalId' | 'newRequest'> {
-  return { argsHash: call.argsHash, level: null, score: null, approvalId: null, newRequest: false };
+function baseOf(call: ActionCall): Pick<Decision, 'argsHash' | 'level' | 'score' | 'scoreParts' | 'approvalId' | 'newRequest'> {
+  return { argsHash: call.argsHash, level: null, score: null, scoreParts: [], approvalId: null, newRequest: false };
 }
 
 function deny(base: ReturnType<typeof baseOf>, reason: string): Decision {

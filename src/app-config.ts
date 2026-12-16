@@ -1,4 +1,5 @@
-import type { Catalog } from './gate/catalog';
+import { contextParts, factsForKeys, total } from './actions/consequence';
+import type { Catalog, ScoreResult } from './gate/catalog';
 import type { Policy } from './gate/policy';
 import type { JsonObject } from './gate/types';
 
@@ -14,34 +15,53 @@ export const ACTIONS = {
 // approval. Anything irreversible always does.
 export const ASK_ABOVE_SCORE = 50;
 
-const issueCount = (args: JsonObject): number => {
-  if (!Array.isArray(args.issueKeys)) throw new Error('issueKeys must be a list');
-  return args.issueKeys.length;
+const issueKeysOf = (args: JsonObject): string[] => {
+  if (!Array.isArray(args.issueKeys) || !args.issueKeys.every((k) => typeof k === 'string')) {
+    throw new Error('issueKeys must be a list of issue keys');
+  }
+  return args.issueKeys as string[];
 };
+
+const issueCount = (args: JsonObject): number => issueKeysOf(args).length;
+
+// The base points for the action, then what the issues are connected to.
+function scoreIssues(base: { label: string; points: number }, args: JsonObject, facts?: JsonObject): ScoreResult {
+  const parts = [base, ...contextParts(factsForKeys(facts, issueKeysOf(args)))];
+  return { total: total(parts), parts };
+}
 
 const keyList = (args: JsonObject): string => (Array.isArray(args.issueKeys) ? args.issueKeys.map(String).join(', ') : '');
 
 const issues = (n: number) => `${n} issue${n === 1 ? '' : 's'}`;
 
-// Each action's level and consequence score (0-100). issueKeys arrive sorted
-// and unique (parseIssueKeys), so the same set of issues always has the same
-// hash and the same score.
+// Each action's level and consequence score (0-100). The score is a base
+// for the action plus points for what the issues touch: priority, links,
+// subtasks, active sprints, watchers (src/actions/consequence.ts). issueKeys
+// arrive sorted and unique (parseIssueKeys), so the same set of issues
+// always has the same hash.
 export const CATALOG: Catalog = {
   [ACTIONS.SUMMARISE_OPEN_ISSUES]: {
     level: 'read',
     score: () => 0,
     describe: (args) => `Summarise the open issues in ${String(args.projectKey)}`,
   },
-  // 10 per issue moved: up to 5 issues stays at or under 50.
+  // 10 per issue moved, plus what they touch.
   [ACTIONS.BULK_TRANSITION]: {
     level: 'reversible',
-    score: (args) => Math.min(100, issueCount(args) * 10),
+    score: (args, facts) => {
+      const n = issueCount(args);
+      return scoreIssues({ label: `${issues(n)} moved (10 each)`, points: n * 10 }, args, facts);
+    },
     describe: (args) => `Move ${issues(issueCount(args))} to ${String(args.toStatus)}: ${keyList(args)}`,
   },
-  // Deleted issues can't be restored: 50 to start, plus 10 per issue.
+  // Deleted issues can't be restored: 50 to start, 10 per issue, plus what
+  // they touch.
   [ACTIONS.DELETE_ISSUES]: {
     level: 'irreversible',
-    score: (args) => Math.min(100, 50 + issueCount(args) * 10),
+    score: (args, facts) => {
+      const n = issueCount(args);
+      return scoreIssues({ label: `Deleting ${issues(n)} (50 + 10 each)`, points: 50 + n * 10 }, args, facts);
+    },
     describe: (args) => `Delete ${issues(issueCount(args))} for good: ${keyList(args)}`,
   },
 };

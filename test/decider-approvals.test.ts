@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ACTIONS, CATALOG, POLICY } from '../src/app-config';
 import { createApprovals } from '../src/gate/approvals';
 import { makeActionCall } from '../src/gate/canonical';
+import { plainFacts } from './facts';
 import { createLocalDecider } from '../src/gate/local-decider';
 import { createMemoryStore } from '../src/gate/store';
 
 // The app's real policy, with approvals, through the decider.
 const keys = (n: number) => Array.from({ length: n }, (_, i) => `SAFE-${i + 1}`);
-const bigMove = makeActionCall('requester', ACTIONS.BULK_TRANSITION, { issueKeys: keys(6), toStatus: 'Done' });
+const bigMove = makeActionCall('requester', ACTIONS.BULK_TRANSITION, { issueKeys: keys(6), toStatus: 'Done' }, plainFacts(keys(6)));
 
 let store: ReturnType<typeof createMemoryStore>;
 let approvals: ReturnType<typeof createApprovals>;
