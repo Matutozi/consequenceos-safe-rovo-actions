@@ -83,7 +83,7 @@ export function heldComment(summary: string, reasons: string[], pageUrl: string)
       {
         type: 'paragraph',
         content: [
-          text('ConsequenceOS Guard is holding an agent action that includes this issue: '),
+          text('ConsequenceOS is holding an agent action that includes this issue: '),
           { type: 'text', text: summary, marks: [{ type: 'strong' }] },
           text('. '),
           text(reasons.join(' ')),

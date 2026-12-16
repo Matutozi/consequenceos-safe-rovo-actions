@@ -247,8 +247,8 @@ function App() {
   return (
     <Stack space="space.200">
       <Text>
-        Actions that ConsequenceOS Guard held for a person to approve. An approval covers exactly the action and
-        arguments shown, and lets it run once.
+        Actions by the software factory's agents (Planner, Triage, Delivery, Cleanup) that are waiting for a
+        person to approve. An approval covers exactly the action and arguments shown, and lets it run once.
       </Text>
       {notice ? (
         <SectionMessage appearance={notice.kind === 'success' ? 'success' : 'error'}>
