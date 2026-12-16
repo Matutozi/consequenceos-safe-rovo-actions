@@ -45,6 +45,17 @@ modules:
         - status "partly_moved" or "not_moved": say which were moved and, for each issue in notMoved,
           why it was not.
 
+        To check whether a version is ready to release, call check-release with the project key and
+        the version name (for example v1.0). Report how many issues are done, list those not done and
+        any open Highest-priority bugs, and say what releasing now would score and whether it would
+        wait for approval. Recommend finishing the open work first when there is any.
+
+        To release a version, call release-version with the project key and the version name. Only
+        do this when the user clearly asks to release. Releasing with unfinished issues or open
+        Highest-priority bugs scores higher and usually waits for approval.
+        - status "released": say the version was released and the release date; if
+          notDoneLeftInVersion is not empty, say those issues were not done and are still in it.
+
         CLEAN UP
         To delete issues, call delete-issues with the issue keys as one comma-separated text.
         Deleting cannot be undone, so it always waits for approval first. Only delete when the user
@@ -62,13 +73,15 @@ modules:
         - Plan a feature as stories
         - Summarise the open issues in a project
         - Triage the new bugs
-        - Move some issues to Done
+        - Is our version ready to release?
         - What is waiting for approval?
       actions:
         - summarise-open-issues
         - create-stories
         - triage-issues
         - bulk-transition
+        - check-release
+        - release-version
         - delete-issues
         - check-approvals
 
@@ -176,6 +189,44 @@ modules:
           required: false
           description: 'Optional. "me" (the person asking), "unassigned" or "default" (the project default assignee).'
 
+    - key: check-release
+      name: Check release readiness
+      function: check-release-fn
+      actionVerb: GET
+      description: |
+        Check whether a Jira version is ready to release: its issues, which are not done, any open
+        Highest-priority bugs, and what releasing now would score.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example SAFE.
+        version:
+          title: Version
+          type: string
+          required: true
+          description: The version name, for example v1.0.
+
+    - key: release-version
+      name: Release a version
+      function: release-version-fn
+      actionVerb: UPDATE
+      description: |
+        Mark a Jira version as released today. Releasing with unfinished issues or open
+        Highest-priority bugs waits for a Jira administrator's approval.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example SAFE.
+        version:
+          title: Version
+          type: string
+          required: true
+          description: The version name, for example v1.0.
+
   jira:globalPage:
     - key: agent-approvals
       title: Agent approvals
@@ -195,6 +246,10 @@ modules:
       handler: index.createStories
     - key: triage-issues-fn
       handler: index.triageIssues
+    - key: check-release-fn
+      handler: index.checkRelease
+    - key: release-version-fn
+      handler: index.releaseVersion
     - key: check-approvals-fn
       handler: index.checkApprovals
     - key: approvals-resolver-fn
@@ -213,4 +268,5 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - manage:jira-project
     - storage:app

@@ -1,4 +1,5 @@
 import { contextParts, factsForKeys, total } from './actions/consequence';
+import { releaseScoreParts } from './actions/release';
 import { describeTriage } from './actions/triage';
 import type { Catalog, ScoreResult } from './gate/catalog';
 import type { Policy } from './gate/policy';
@@ -13,6 +14,8 @@ export const ACTIONS = {
   CHECK_APPROVALS: 'check-approvals',
   CREATE_STORIES: 'create-stories',
   TRIAGE_ISSUES: 'triage-issues',
+  CHECK_RELEASE: 'check-release',
+  RELEASE_VERSION: 'release-version',
 } as const;
 
 // A reversible change with a consequence score above this needs a person's
@@ -80,6 +83,22 @@ export const CATALOG: Catalog = {
     },
     describe: (args) =>
       `Triage ${issues(issueCount(args))} (${describeTriage(args.priority, args.assignTo)}): ${keyList(args)}`,
+  },
+  // Deliver: is a version ready? Reads only.
+  [ACTIONS.CHECK_RELEASE]: {
+    level: 'read',
+    score: () => 0,
+    describe: (args) => `Check whether ${String(args.versionName)} in ${String(args.projectKey)} is ready to release`,
+  },
+  // Deliver: release a version. A released version can be unreleased, so it
+  // is reversible; shipping unfinished work or open Highest bugs scores high.
+  [ACTIONS.RELEASE_VERSION]: {
+    level: 'reversible',
+    score: (_args, facts) => {
+      const parts = releaseScoreParts(facts as { notDone?: unknown; openHighestBugs?: unknown } | undefined);
+      return { total: total(parts), parts };
+    },
+    describe: (args) => `Release ${String(args.versionName)} in ${String(args.projectKey)}`,
   },
   // Reads the app's own approval records; changes nothing.
   [ACTIONS.CHECK_APPROVALS]: {

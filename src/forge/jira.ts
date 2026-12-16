@@ -1,6 +1,15 @@
 import api, { getAppContext, route } from '@forge/api';
 import { type IssueOutcome, type JiraTransition, pickTransition } from '../actions/bulk-transition';
 import { FACT_FIELDS, type IssueFacts, issueFactsFrom } from '../actions/consequence';
+import {
+  findVersion,
+  type JiraVersion,
+  RELEASE_FIELDS,
+  type ReleaseIssue,
+  releaseIssueFrom,
+  today,
+  type VersionRef,
+} from '../actions/release';
 import { type AssignTo, assigneeBody, type Priority } from '../actions/triage';
 import { bulkCreateBody, type CreateResult, pickStoryType, type Story, toCreateResult } from '../actions/create-stories';
 
@@ -106,6 +115,54 @@ export async function triageIssue(
     }
   }
   return { issueKey, ok: true };
+}
+
+export const MAX_RELEASE_ISSUES = 100;
+
+// A version and the issues in it, as the user. null if the project or the
+// version doesn't exist or they can't see it. tooMany: the version has more
+// issues than the agent reads, so it won't judge (or release) it.
+export async function getVersion(
+  projectKey: string,
+  versionName: string,
+): Promise<{ version: VersionRef; issues: ReleaseIssue[]; tooMany: boolean } | null> {
+  const list = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (list.status === 404) return null;
+  if (!list.ok) throw new Error(`Jira could not list versions (HTTP ${list.status})`);
+  const version = findVersion((await list.json()) as JiraVersion[], versionName);
+  if (!version) return null;
+
+  // The version ID is Jira's own number, and the project key was checked
+  // against a strict pattern, so the JQL can't be changed by the agent.
+  const query = new URLSearchParams({
+    jql: `project = "${projectKey}" AND fixVersion = ${Number(version.id)} ORDER BY priority DESC`,
+    fields: RELEASE_FIELDS.join(','),
+    maxResults: String(MAX_RELEASE_ISSUES),
+  });
+  const search = await api.asUser().requestJira(route`/rest/api/3/search/jql?${query}`, { headers: { Accept: 'application/json' } });
+  if (!search.ok) throw new Error(`Jira could not list the version's issues (HTTP ${search.status})`);
+  const body = (await search.json()) as { issues?: unknown[]; isLast?: unknown; nextPageToken?: unknown };
+  const issues = (body.issues ?? []).map((hit) => releaseIssueFrom(hit as never)).filter((i): i is ReleaseIssue => i !== null);
+  const tooMany = body.isLast === false || typeof body.nextPageToken === 'string';
+  return { version, issues, tooMany };
+}
+
+// Mark a version released today, as the user. Unfinished issues stay in it.
+export async function releaseInJira(versionId: string): Promise<{ ok: true; releaseDate: string } | { ok: false; reason: string }> {
+  const releaseDate = today(Date.now());
+  const response = await api.asUser().requestJira(route`/rest/api/3/version/${versionId}`, {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ released: true, releaseDate }),
+  });
+  if (response.ok) return { ok: true, releaseDate };
+  const reason =
+    response.status === 403
+      ? 'Releasing needs the Administer Projects permission, which you do not have here.'
+      : `Jira refused to release it (HTTP ${response.status}).`;
+  return { ok: false, reason };
 }
 
 // Move one issue. Never throws for a Jira refusal: it reports why instead.

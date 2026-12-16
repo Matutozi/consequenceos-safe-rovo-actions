@@ -3,9 +3,10 @@ import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './acti
 import { toApprovalsResult } from './actions/check-approvals';
 import { parseStories } from './actions/create-stories';
 import { toDeleteResult } from './actions/delete-issues';
+import { parseVersionName, releaseFacts, toReadiness } from './actions/release';
 import { parseAssignTo, parsePriority, toTriageResult } from './actions/triage';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
-import { ACTIONS, CATALOG } from './app-config';
+import { ACTIONS, CATALOG, POLICY } from './app-config';
 import {
   addComment,
   approvalPageUrl,
@@ -13,12 +14,16 @@ import {
   deleteIssue,
   getIssueFacts,
   moveIssue,
+  getVersion,
+  MAX_RELEASE_ISSUES,
+  releaseInJira,
   storyTypeFor,
   triageIssue,
 } from './forge/jira';
 import { approvals, decider, isJiraAdmin } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
-import { describeCall } from './gate/catalog';
+import { describeCall, findAction, scoreCall } from './gate/catalog';
+import { evaluate } from './gate/policy';
 import { IdentityError, resolveActor } from './gate/identity';
 import type { Decision, JsonObject, JsonValue } from './gate/types';
 
@@ -177,6 +182,71 @@ export async function triageIssues(payload: ActionPayload, invocation?: unknown)
     const result = toTriageResult(priority, assignTo, outcomes);
     console.log(`triage-issues: changed=${result.changed.length} notChanged=${result.notChanged.length}`);
     return result;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// Rovo action "check-release" (actionVerb GET): is a version ready to ship?
+// Also says what releasing it now would score, and whether that would wait
+// for approval.
+export async function checkRelease(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const projectKey = parseProjectKey(payload?.projectKey);
+    const versionName = parseVersionName(payload?.version);
+    const actor = resolveActor(payload?.context, invocation);
+
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.CHECK_RELEASE, { projectKey, versionName }));
+    logDecision(ACTIONS.CHECK_RELEASE, decision);
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    const found = await getVersion(projectKey, versionName);
+    if (!found) return reply('error', `There is no version "${versionName}" in ${projectKey}, or you can't see it.`);
+    const facts = releaseFacts(found.issues);
+    const spec = findAction(CATALOG, ACTIONS.RELEASE_VERSION);
+    if (!spec) throw new Error('release-version is missing from the catalog');
+    const releaseArgs = { projectKey, versionId: found.version.id, versionName: found.version.name };
+    const { total: score } = scoreCall(spec, releaseArgs, facts);
+    const preview = evaluate(POLICY, { action: ACTIONS.RELEASE_VERSION, level: spec.level, score, args: releaseArgs });
+    const readiness = toReadiness(found.version, found.issues, score, preview.verdict !== 'allow');
+    return found.tooMany ? { ...readiness, moreNotShown: true, note: `Only the first ${MAX_RELEASE_ISSUES} issues were read.` } : readiness;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// Rovo action "release-version" (actionVerb UPDATE): mark a version released.
+// Scored by what is not done in it; open Highest-priority bugs score most.
+export async function releaseVersion(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const projectKey = parseProjectKey(payload?.projectKey);
+    const versionName = parseVersionName(payload?.version);
+    const actor = resolveActor(payload?.context, invocation);
+
+    const found = await getVersion(projectKey, versionName);
+    if (!found) return reply('error', `There is no version "${versionName}" in ${projectKey}, or you can't see it. Nothing was released.`);
+    if (found.version.released) return reply('error', `${found.version.name} is already released. Nothing was done.`);
+    // Fail closed: the agent won't release what it hasn't fully read.
+    if (found.tooMany) {
+      return reply('error', `${found.version.name} has more than ${MAX_RELEASE_ISSUES} issues; release it in Jira. Nothing was done.`);
+    }
+
+    const args = { projectKey, versionId: found.version.id, versionName: found.version.name };
+    const facts = releaseFacts(found.issues);
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.RELEASE_VERSION, args, facts as unknown as JsonObject));
+    logDecision(ACTIONS.RELEASE_VERSION, decision);
+    if (decision.verdict === 'ask') return held(decision, [], describeCall(CATALOG, ACTIONS.RELEASE_VERSION, args));
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    const done = await releaseInJira(found.version.id);
+    console.log(`release-version: released=${done.ok}`);
+    if (!done.ok) return reply('error', `${found.version.name} was not released: ${done.reason}`);
+    return {
+      status: 'released',
+      version: found.version.name,
+      releaseDate: done.releaseDate,
+      notDoneLeftInVersion: facts.notDone,
+    };
   } catch (e) {
     return handleError(e);
   }
