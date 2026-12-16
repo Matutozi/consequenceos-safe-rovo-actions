@@ -1,10 +1,19 @@
 import api, { route } from '@forge/api';
 import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './actions/bulk-transition';
 import { toApprovalsResult } from './actions/check-approvals';
+import { parseStories } from './actions/create-stories';
 import { toDeleteResult } from './actions/delete-issues';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
 import { ACTIONS, CATALOG } from './app-config';
-import { addComment, approvalPageUrl, deleteIssue, getIssueFacts, moveIssue } from './forge/jira';
+import {
+  addComment,
+  approvalPageUrl,
+  createStoriesInJira,
+  deleteIssue,
+  getIssueFacts,
+  moveIssue,
+  storyTypeFor,
+} from './forge/jira';
 import { approvals, decider, isJiraAdmin } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
 import { describeCall } from './gate/catalog';
@@ -110,6 +119,32 @@ export async function deleteIssues(payload: ActionPayload, invocation?: unknown)
     for (const issueKey of issueKeys) outcomes.push(await deleteIssue(issueKey));
     const result = toDeleteResult(outcomes);
     console.log(`delete-issues: deleted=${result.deleted.length} notDeleted=${result.notDeleted.length}`);
+    return result;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// Rovo action "create-stories" (actionVerb CREATE), for the Planner agent:
+// create stories in a project. Over 10 stories waits for approval.
+export async function createStories(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const projectKey = parseProjectKey(payload?.projectKey);
+    const stories = parseStories(payload?.stories);
+    const actor = resolveActor(payload?.context, invocation);
+
+    const issueTypeId = await storyTypeFor(projectKey);
+    if (!issueTypeId) return reply('error', `Project ${projectKey} doesn't exist, or you can't see it. Nothing was created.`);
+
+    const args = { projectKey, stories: stories as unknown as JsonValue };
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.CREATE_STORIES, args));
+    logDecision(ACTIONS.CREATE_STORIES, decision);
+    // Held: there are no issues yet to comment on, so the reply carries the link.
+    if (decision.verdict === 'ask') return held(decision, [], describeCall(CATALOG, ACTIONS.CREATE_STORIES, args));
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    const result = await createStoriesInJira(projectKey, issueTypeId, stories);
+    console.log(`create-stories: created=${result.created.length} notCreated=${result.notCreated.length}`);
     return result;
   } catch (e) {
     return handleError(e);

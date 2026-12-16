@@ -10,6 +10,7 @@ export const ACTIONS = {
   BULK_TRANSITION: 'bulk-transition',
   DELETE_ISSUES: 'delete-issues',
   CHECK_APPROVALS: 'check-approvals',
+  CREATE_STORIES: 'create-stories',
 } as const;
 
 // A reversible change with a consequence score above this needs a person's
@@ -45,6 +46,22 @@ export const CATALOG: Catalog = {
     level: 'read',
     score: () => 0,
     describe: (args) => `Summarise the open issues in ${String(args.projectKey)}`,
+  },
+  // Planner: 5 per story, so up to 10 stories run straight away. New issues
+  // can be deleted again, so it is reversible.
+  [ACTIONS.CREATE_STORIES]: {
+    level: 'reversible',
+    score: (args) => {
+      if (!Array.isArray(args.stories)) throw new Error('stories must be a list');
+      const n = args.stories.length;
+      return { total: Math.min(100, n * 5), parts: [{ label: `${n} ${n === 1 ? 'story' : 'stories'} created (5 each)`, points: n * 5 }] };
+    },
+    describe: (args) => {
+      const stories = Array.isArray(args.stories) ? args.stories : [];
+      const titles = stories.map((s) => String((s as { summary?: unknown })?.summary ?? '')).filter(Boolean);
+      const shown = titles.slice(0, 3).join('; ') + (titles.length > 3 ? `; and ${titles.length - 3} more` : '');
+      return `Create ${stories.length} ${stories.length === 1 ? 'story' : 'stories'} in ${String(args.projectKey)}: ${shown}`;
+    },
   },
   // Reads the app's own approval records; changes nothing.
   [ACTIONS.CHECK_APPROVALS]: {

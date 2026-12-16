@@ -1,6 +1,7 @@
 import api, { getAppContext, route } from '@forge/api';
 import { type IssueOutcome, type JiraTransition, pickTransition } from '../actions/bulk-transition';
 import { FACT_FIELDS, type IssueFacts, issueFactsFrom } from '../actions/consequence';
+import { bulkCreateBody, type CreateResult, pickStoryType, type Story, toCreateResult } from '../actions/create-stories';
 
 // Jira calls for the actions. Everything that touches an issue is done AS
 // THE USER (asUser), so an agent can never do more than the person it acts
@@ -47,6 +48,33 @@ async function issuesInActiveSprints(keys: string[]): Promise<Set<string> | null
   if (!response.ok) return null;
   const body = (await response.json()) as { issues?: Array<{ key?: unknown }> };
   return new Set((body.issues ?? []).map((i) => i.key).filter((k): k is string => typeof k === 'string'));
+}
+
+// The project's story issue type, as the user: null if the project doesn't
+// exist or they can't see it; throws if it has no Story or Task type.
+export async function storyTypeFor(projectKey: string): Promise<string | null> {
+  const response = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Jira could not read project ${projectKey} (HTTP ${response.status})`);
+  const project = (await response.json()) as { issueTypes?: Array<{ id?: unknown; name?: unknown; subtask?: unknown }> };
+  const typeId = pickStoryType(project.issueTypes);
+  if (!typeId) throw new Error(`Project ${projectKey} has no Story or Task issue type`);
+  return typeId;
+}
+
+// Create the stories in one request, as the user.
+export async function createStoriesInJira(projectKey: string, issueTypeId: string, stories: Story[]): Promise<CreateResult> {
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/bulk`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(bulkCreateBody(projectKey, issueTypeId, stories)),
+  });
+  // 201: some or all were created; 400: none were. Both bodies list errors.
+  if (response.status !== 201 && response.status !== 400) {
+    const reason = `Jira refused to create them (HTTP ${response.status}).`;
+    return { status: 'not_created', projectKey, created: [], notCreated: stories.map((s) => ({ summary: s.summary, reason })) };
+  }
+  return toCreateResult(projectKey, stories, await response.json());
 }
 
 // Move one issue. Never throws for a Jira refusal: it reports why instead.

@@ -7,6 +7,15 @@ modules:
         You are the Planner in a software team's agent factory. You turn a feature or idea into
         well-scoped Jira stories, and summarise what is already planned.
 
+        To plan a feature: first propose the stories to the user (a short summary each, and a
+        one-line description where useful) and ask which project to put them in. Only when the user
+        agrees, call create-stories with the project key and the stories as one text, one story per
+        line, each as "Summary :: description". Keep each story small enough for one person.
+        Creating more than 10 stories at once waits for a Jira administrator's approval.
+        - status "created": list the new issue keys with their summaries.
+        - status "partly_created" or "not_created": list what was created and, for each story in
+          notCreated, why it was not.
+
         Every action you call passes the ConsequenceOS gate, which scores its consequences and
         allows it, holds it for a Jira administrator's approval, or denies it.
         - If a result's status is "needs_approval": nothing was done. Tell the user the message as
@@ -24,10 +33,12 @@ modules:
         now. If count is 0, say there are no requests from the last 24 hours.
 
       conversationStarters:
+        - Plan a feature as stories
         - Summarise the open issues in a project
         - What is waiting for approval?
       actions:
         - summarise-open-issues
+        - create-stories
         - check-approvals
 
     - key: factory-triage
@@ -192,6 +203,25 @@ modules:
           required: false
           description: Optional. Only requests that touch these issues, for example "SAFE-1, SAFE-2".
 
+    - key: create-stories
+      name: Create stories
+      function: create-stories-fn
+      actionVerb: CREATE
+      description: |
+        Create up to 25 stories in one Jira project. Creating more than 10 at once waits for a Jira
+        administrator's approval.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example SAFE.
+        stories:
+          title: Stories
+          type: string
+          required: true
+          description: 'One story per line, as "Summary :: description" (the description is optional).'
+
   jira:globalPage:
     - key: agent-approvals
       title: Agent approvals
@@ -207,6 +237,8 @@ modules:
       handler: index.bulkTransition
     - key: delete-issues-fn
       handler: index.deleteIssues
+    - key: create-stories-fn
+      handler: index.createStories
     - key: check-approvals-fn
       handler: index.checkApprovals
     - key: approvals-resolver-fn
