@@ -137,6 +137,19 @@ function details(e: AuditEntry): string {
   return parts.join(' ');
 }
 
+// The score a decision was made on, and how it was worked out. Approvals
+// and entries without a score show a dash.
+function ScoreCell({ entry: e }: { entry: AuditEntry }) {
+  if (e.type !== 'decision' || e.score === null) return <Text>—</Text>;
+  const parts = (e.scoreParts ?? []).filter((p) => p.points > 0);
+  return (
+    <Stack space="space.050">
+      <Text>{e.score}/100</Text>
+      {parts.length > 0 ? <Text size="small">{parts.map((p) => `+${p.points} ${p.label}`).join(' · ')}</Text> : null}
+    </Stack>
+  );
+}
+
 function AuditSection({ audit }: { audit: AuditView }) {
   const { check } = audit;
   return (
@@ -170,6 +183,7 @@ function AuditSection({ audit }: { audit: AuditView }) {
               { key: 'at', content: 'When' },
               { key: 'what', content: 'What' },
               { key: 'who', content: 'Who' },
+              { key: 'score', content: 'Score' },
               { key: 'outcome', content: 'Outcome' },
               { key: 'hash', content: 'Hash' },
             ],
@@ -191,6 +205,7 @@ function AuditSection({ audit }: { audit: AuditView }) {
                   ),
                 },
                 { key: 'who', content: <User accountId={e.actor} /> },
+                { key: 'score', content: <ScoreCell entry={e} /> },
                 { key: 'outcome', content: <Lozenge appearance={o.appearance}>{o.label}</Lozenge> },
                 { key: 'hash', content: <Code>{e.hash.slice(0, 12)}</Code> },
               ],
