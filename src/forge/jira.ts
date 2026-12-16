@@ -1,6 +1,7 @@
 import api, { getAppContext, route } from '@forge/api';
 import { type IssueOutcome, type JiraTransition, pickTransition } from '../actions/bulk-transition';
 import { FACT_FIELDS, type IssueFacts, issueFactsFrom } from '../actions/consequence';
+import { type AssignTo, assigneeBody, type Priority } from '../actions/triage';
 import { bulkCreateBody, type CreateResult, pickStoryType, type Story, toCreateResult } from '../actions/create-stories';
 
 // Jira calls for the actions. Everything that touches an issue is done AS
@@ -75,6 +76,36 @@ export async function createStoriesInJira(projectKey: string, issueTypeId: strin
     return { status: 'not_created', projectKey, created: [], notCreated: stories.map((s) => ({ summary: s.summary, reason })) };
   }
   return toCreateResult(projectKey, stories, await response.json());
+}
+
+// Triage one issue, as the user: priority first, then owner. Reports the
+// first step Jira refuses.
+export async function triageIssue(
+  issueKey: string,
+  priority: Priority | null,
+  assignTo: AssignTo | null,
+  actor: string,
+): Promise<IssueOutcome> {
+  if (priority) {
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}`, {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ fields: { priority: { name: priority } } }),
+    });
+    if (!response.ok) return { issueKey, ok: false, reason: `Jira refused the priority change (HTTP ${response.status}).` };
+  }
+  if (assignTo) {
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/assignee`, {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(assigneeBody(assignTo, actor)),
+    });
+    if (!response.ok) {
+      const done = priority ? ' The priority was changed.' : '';
+      return { issueKey, ok: false, reason: `Jira refused the new owner (HTTP ${response.status}).${done}` };
+    }
+  }
+  return { issueKey, ok: true };
 }
 
 // Move one issue. Never throws for a Jira refusal: it reports why instead.

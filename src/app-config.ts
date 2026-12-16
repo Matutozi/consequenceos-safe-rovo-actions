@@ -1,4 +1,5 @@
 import { contextParts, factsForKeys, total } from './actions/consequence';
+import { describeTriage } from './actions/triage';
 import type { Catalog, ScoreResult } from './gate/catalog';
 import type { Policy } from './gate/policy';
 import type { JsonObject } from './gate/types';
@@ -11,6 +12,7 @@ export const ACTIONS = {
   DELETE_ISSUES: 'delete-issues',
   CHECK_APPROVALS: 'check-approvals',
   CREATE_STORIES: 'create-stories',
+  TRIAGE_ISSUES: 'triage-issues',
 } as const;
 
 // A reversible change with a consequence score above this needs a person's
@@ -62,6 +64,22 @@ export const CATALOG: Catalog = {
       const shown = titles.slice(0, 3).join('; ') + (titles.length > 3 ? `; and ${titles.length - 3} more` : '');
       return `Create ${stories.length} ${stories.length === 1 ? 'story' : 'stories'} in ${String(args.projectKey)}: ${shown}`;
     },
+  },
+  // Triage: 5 per issue, +10 for each issue raised to Highest (it pulls
+  // people off other work), plus what the issues touch.
+  [ACTIONS.TRIAGE_ISSUES]: {
+    level: 'reversible',
+    score: (args, facts) => {
+      const keys = issueKeysOf(args);
+      const issues = factsForKeys(facts, keys);
+      const parts = [{ label: `${issues.length === 1 ? '1 issue' : `${issues.length} issues`} triaged (5 each)`, points: keys.length * 5 }];
+      const raised = args.priority === 'Highest' ? issues.filter((i) => i.priority !== 'Highest').length : 0;
+      if (raised) parts.push({ label: `${raised === 1 ? '1 issue' : `${raised} issues`} raised to Highest`, points: raised * 10 });
+      parts.push(...contextParts(issues));
+      return { total: total(parts), parts };
+    },
+    describe: (args) =>
+      `Triage ${issues(issueCount(args))} (${describeTriage(args.priority, args.assignTo)}): ${keyList(args)}`,
   },
   // Reads the app's own approval records; changes nothing.
   [ACTIONS.CHECK_APPROVALS]: {

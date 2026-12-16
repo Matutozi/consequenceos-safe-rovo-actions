@@ -3,6 +3,7 @@ import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './acti
 import { toApprovalsResult } from './actions/check-approvals';
 import { parseStories } from './actions/create-stories';
 import { toDeleteResult } from './actions/delete-issues';
+import { parseAssignTo, parsePriority, toTriageResult } from './actions/triage';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
 import { ACTIONS, CATALOG } from './app-config';
 import {
@@ -13,6 +14,7 @@ import {
   getIssueFacts,
   moveIssue,
   storyTypeFor,
+  triageIssue,
 } from './forge/jira';
 import { approvals, decider, isJiraAdmin } from './forge/wiring';
 import { makeActionCall } from './gate/canonical';
@@ -145,6 +147,35 @@ export async function createStories(payload: ActionPayload, invocation?: unknown
 
     const result = await createStoriesInJira(projectKey, issueTypeId, stories);
     console.log(`create-stories: created=${result.created.length} notCreated=${result.notCreated.length}`);
+    return result;
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+// Rovo action "triage-issues" (actionVerb UPDATE): set priority and/or owner.
+// Owners are limited to the requester, unassigned or the project default.
+export async function triageIssues(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const issueKeys = parseIssueKeys(payload?.issueKeys);
+    const priority = parsePriority(payload?.priority);
+    const assignTo = parseAssignTo(payload?.assignTo);
+    if (!priority && !assignTo) return reply('error', 'Say what to change: a priority, an owner (me, unassigned, default), or both.');
+    const actor = resolveActor(payload?.context, invocation);
+
+    const facts = await factsOrRefusal(issueKeys);
+    if ('refusal' in facts) return facts.refusal;
+
+    const args = { issueKeys, priority, assignTo };
+    const decision = await decider.decide(makeActionCall(actor, ACTIONS.TRIAGE_ISSUES, args, facts.value));
+    logDecision(ACTIONS.TRIAGE_ISSUES, decision);
+    if (decision.verdict === 'ask') return held(decision, issueKeys, describeCall(CATALOG, ACTIONS.TRIAGE_ISSUES, args));
+    if (decision.verdict !== 'allow') return notAllowed(decision);
+
+    const outcomes = [];
+    for (const issueKey of issueKeys) outcomes.push(await triageIssue(issueKey, priority, assignTo, actor));
+    const result = toTriageResult(priority, assignTo, outcomes);
+    console.log(`triage-issues: changed=${result.changed.length} notChanged=${result.notChanged.length}`);
     return result;
   } catch (e) {
     return handleError(e);

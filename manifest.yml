@@ -29,6 +29,15 @@ modules:
         To summarise a project's open issues, call summarise-open-issues with its key (for example
         SAFE). If moreNotShown is true, say only the first issues were read.
 
+        TRIAGE
+        To set priority and/or owner, call triage-issues with the issue keys as one comma-separated
+        text, priority (Highest, High, Medium, Low or Lowest) and/or assignTo: "me" (the person
+        asking), "unassigned" or "default" (the project's default assignee). You cannot assign to
+        anyone else; if asked to, say so and offer these choices.
+        - status "triaged": say what changed on which issues.
+        - status "partly_triaged" or "not_triaged": say what changed and, for each issue in
+          notChanged, why it was not.
+
         DELIVER
         To move issues to a status, call bulk-transition with the issue keys as one comma-separated
         text (for example "SAFE-1, SAFE-2") and the status name (for example Done).
@@ -52,11 +61,13 @@ modules:
       conversationStarters:
         - Plan a feature as stories
         - Summarise the open issues in a project
+        - Triage the new bugs
         - Move some issues to Done
         - What is waiting for approval?
       actions:
         - summarise-open-issues
         - create-stories
+        - triage-issues
         - bulk-transition
         - delete-issues
         - check-approvals
@@ -141,6 +152,30 @@ modules:
           required: true
           description: 'One story per line, as "Summary :: description" (the description is optional).'
 
+    - key: triage-issues
+      name: Triage issues
+      function: triage-issues-fn
+      actionVerb: UPDATE
+      description: |
+        Set the priority and/or owner of up to 25 issues. The owner can be the person asking, nobody,
+        or the project default. Raising several issues to Highest waits for approval.
+      inputs:
+        issueKeys:
+          title: Issue keys
+          type: string
+          required: true
+          description: The issue keys, separated by commas, for example "SAFE-1, SAFE-2".
+        priority:
+          title: Priority
+          type: string
+          required: false
+          description: Optional. Highest, High, Medium, Low or Lowest.
+        assignTo:
+          title: Assign to
+          type: string
+          required: false
+          description: 'Optional. "me" (the person asking), "unassigned" or "default" (the project default assignee).'
+
   jira:globalPage:
     - key: agent-approvals
       title: Agent approvals
@@ -158,6 +193,8 @@ modules:
       handler: index.deleteIssues
     - key: create-stories-fn
       handler: index.createStories
+    - key: triage-issues-fn
+      handler: index.triageIssues
     - key: check-approvals-fn
       handler: index.checkApprovals
     - key: approvals-resolver-fn
