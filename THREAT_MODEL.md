@@ -76,9 +76,12 @@ Unit tests cover each of these: 212 tests, run with `npm run check`.
 - **Flooding.** An agent can create many pending requests. There is no rate limit. Requests
   expire after 24 hours.
 - **Dependency advisories.** `npm audit` reports advisories inside Atlassian's own Forge
-  packages, which are at their latest versions. The most serious is a paste-handling XSS in
-  the ProseMirror editor. The approval page does not use an editor. npm's suggested fix is a
-  downgrade to old major versions, so it is not applied.
+  packages, which are at their latest versions. In the code that ships with the app, the most
+  serious is a paste-handling XSS in the ProseMirror editor, which `@forge/react` brings in.
+  The approval page does not use an editor. The one critical advisory, in `cross-spawn`,
+  affects only the Forge CLI on Windows, on the developer's machine, and does not ship with
+  the app. npm's suggested fixes are downgrades to old major versions, or a major version
+  the CLI does not accept, so they are not applied.
 
 ## Data the app keeps
 
