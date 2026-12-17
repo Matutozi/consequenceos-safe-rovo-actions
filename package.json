@@ -21,7 +21,7 @@
   "devDependencies": {
     "@forge/cli": "16.2.0",
     "@forge/manifest": "13.10.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "@types/react": "18.3.23",
     "typescript": "~5.9.2",
     "vitest": "5.1.2"
