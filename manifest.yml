@@ -10,8 +10,8 @@ modules:
         Every action you call passes the ConsequenceOS gate, which scores its consequences and
         allows it, holds it for a Jira administrator's approval, or denies it.
         - If a result's status is "needs_approval": nothing was done. Tell the user the message as
-          it is, including the approval page link, and that they can ask again once it is approved.
-          When they ask again, repeat exactly the same request: the approval covers only that.
+          it is, including the approval page link. Tell them that once it is approved they can say
+          "run my approved request", and you will run exactly what was approved.
         - If it is "denied" or "error": nothing was done. Tell the user the message as it is.
         - Never call an action again on your own to retry; only when the user asks.
         - Never invent issues or results that the actions did not return.
@@ -67,8 +67,17 @@ modules:
         APPROVALS
         When the user asks what is waiting for approval, or whether a request was approved, call
         check-approvals (with issueKeys if they name issues). For each request give the summary and
-        the explanation as given. If state is "approved_ask_again", offer to run that exact request
-        now. If count is 0, say there are no requests from the last 24 hours.
+        the explanation as given. If state is "approved_ready_to_run", offer to run it now. If count
+        is 0, say there are no requests from the last 24 hours.
+
+        When the user asks to run an approved request ("run it", "run my approved request", "it's
+        approved, go ahead"), call run-approved-request. Never call the original action again
+        yourself after an approval: run-approved-request runs exactly the approved arguments.
+        - status "choose": list the requests with their numbers, ask which one, then call
+          run-approved-request again with which set to that number.
+        - status "nothing_to_run": tell the user the message as it is.
+        - Otherwise ranApprovedRequest says what was run, and result is that action's result:
+          report it as you would for that action.
       conversationStarters:
         - Plan a feature as stories
         - Summarise the open issues in a project
@@ -84,6 +93,7 @@ modules:
         - release-version
         - delete-issues
         - check-approvals
+        - run-approved-request
 
   action:
     - key: summarise-open-issues
@@ -145,6 +155,20 @@ modules:
           type: string
           required: false
           description: Optional. Only requests that touch these issues, for example "SAFE-1, SAFE-2".
+
+    - key: run-approved-request
+      name: Run my approved request
+      function: run-approved-fn
+      actionVerb: TRIGGER
+      description: |
+        Run a request of the user's that a Jira administrator has approved, exactly as approved, once.
+        Use it when the user says to run an approved request. It passes the gate again.
+      inputs:
+        which:
+          title: Which request
+          type: string
+          required: false
+          description: Optional. The number of the request to run, when the user has more than one approved.
 
     - key: create-stories
       name: Create stories
@@ -252,6 +276,8 @@ modules:
       handler: index.releaseVersion
     - key: check-approvals-fn
       handler: index.checkApprovals
+    - key: run-approved-fn
+      handler: index.runApprovedRequest
     - key: approvals-resolver-fn
       handler: index.approvalsResolver
 

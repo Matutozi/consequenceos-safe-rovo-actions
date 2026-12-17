@@ -3,6 +3,7 @@ import { heldComment, parseIssueKeys, parseToStatus, toMoveResult } from './acti
 import { toApprovalsResult } from './actions/check-approvals';
 import { parseStories } from './actions/create-stories';
 import { toDeleteResult } from './actions/delete-issues';
+import { choose, type Replayable, replayOf, runnable } from './actions/run-approved';
 import { parseVersionName, releaseFacts, toReadiness } from './actions/release';
 import { parseAssignTo, parsePriority, toTriageResult } from './actions/triage';
 import { FIELDS, InputError, MAX_ISSUES, openIssuesJql, parseProjectKey, toResult } from './actions/open-issues';
@@ -277,6 +278,33 @@ export async function checkApprovals(payload: ActionPayload, invocation?: unknow
   }
 }
 
+// Rovo action "run-approved-request" (actionVerb TRIGGER): run a request a
+// person approved, without the user retyping it. The approved arguments go
+// back through the original action's handler, so the gate checks the call
+// again and uses up the approval; this function decides nothing itself.
+export async function runApprovedRequest(payload: ActionPayload, invocation?: unknown): Promise<unknown> {
+  try {
+    const actor = resolveActor(payload?.context, invocation);
+    const choice = choose(runnable(await approvals.listRecent(), actor), payload?.which, CATALOG);
+    if (choice.kind === 'reply') return choice.result;
+
+    const replay = replayOf(choice.approval, CATALOG);
+    console.log(`run-approved-request: replaying action=${replay.action}`);
+    const result = await REPLAY_HANDLERS[replay.action]({ ...replay.payload, context: payload?.context }, invocation);
+    return { ranApprovedRequest: replay.summary, result };
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+const REPLAY_HANDLERS: Record<Replayable, (payload: ActionPayload, invocation?: unknown) => Promise<unknown>> = {
+  [ACTIONS.CREATE_STORIES]: createStories,
+  [ACTIONS.TRIAGE_ISSUES]: triageIssues,
+  [ACTIONS.BULK_TRANSITION]: bulkTransition,
+  [ACTIONS.RELEASE_VERSION]: releaseVersion,
+  [ACTIONS.DELETE_ISSUES]: deleteIssues,
+};
+
 // What the gate needs to score a call on these issues. If any issue doesn't
 // exist or the user can't see it, nothing is done: the gate won't score,
 // and the agent won't touch, what nobody can see.
@@ -312,7 +340,7 @@ async function held(decision: Decision, issueKeys: string[], summary: string): P
   }
   return {
     ...base,
-    message: `${base.message} A Jira administrator can approve it at ${pageUrl}. After approval, ask again with the same request within 30 minutes.`,
+    message: `${base.message} A Jira administrator can approve it at ${pageUrl}. Once it is approved, say "run my approved request" within 30 minutes.`,
     approvalPage: pageUrl,
   };
 }

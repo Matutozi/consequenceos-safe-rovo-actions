@@ -4,7 +4,7 @@
 import { type Approval, DECIDE_WITHIN_MS } from '../gate/approvals';
 import { type Catalog, describeCall } from '../gate/catalog';
 
-export type RequestState = 'waiting_for_approval' | 'approved_ask_again' | 'rejected' | 'already_ran' | 'expired';
+export type RequestState = 'waiting_for_approval' | 'approved_ready_to_run' | 'rejected' | 'already_ran' | 'expired';
 
 export interface RequestStatus {
   summary: string;
@@ -36,8 +36,8 @@ function stateOf(a: Approval, now: number): { state: RequestState; explanation: 
     case 'approved': {
       const minutes = Math.max(1, Math.floor(((a.useBy ?? now) - now) / 60_000));
       return {
-        state: 'approved_ask_again',
-        explanation: `Approved. Ask again with exactly the same request within ${minutes} minutes and it will run once.`,
+        state: 'approved_ready_to_run',
+        explanation: `Approved. Say "run my approved request" within ${minutes} minutes and it will run once.`,
       };
     }
     case 'rejected':

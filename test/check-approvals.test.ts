@@ -48,7 +48,7 @@ describe('check-approvals', () => {
 
     const states = Object.fromEntries((await check('alice')).requests.map((r) => [r.summary.slice(-6), r]));
     expect(states['SAFE-1']).toMatchObject({ state: 'waiting_for_approval' });
-    expect(states['SAFE-2']).toMatchObject({ state: 'approved_ask_again' });
+    expect(states['SAFE-2']).toMatchObject({ state: 'approved_ready_to_run' });
     expect(states['SAFE-2']?.explanation).toContain('within 20 minutes');
     expect(states['SAFE-3']).toMatchObject({ state: 'rejected' });
     expect(states['SAFE-4']).toMatchObject({ state: 'already_ran', selfApproved: true });
