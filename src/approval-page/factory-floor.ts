@@ -32,7 +32,7 @@ export interface FactoryFloor {
   decisions: number; // gate decisions in all stages
   held: number;
   approvals: number; // approvals and rejections by people
-  selfApproved: number;
+  onOwnRequest: number; // approvals and rejections by the person who asked
 }
 
 const stageOf = new Map(STAGES.flatMap((s) => s.actions.map((a) => [a, s.stage] as const)));
@@ -44,7 +44,7 @@ export function factoryFloor(entries: AuditEntry[]): FactoryFloor {
       { stage: s.stage, label: s.label, allowed: 0, held: 0, denied: 0, approved: 0, rejected: 0, ranOnApproval: 0, latest: null },
     ]),
   );
-  let selfApproved = 0;
+  let onOwnRequest = 0;
 
   for (const e of entries) {
     const stage = stageOf.get(e.action);
@@ -59,7 +59,7 @@ export function factoryFloor(entries: AuditEntry[]): FactoryFloor {
     } else if (e.type === 'approval') {
       if (e.decision === 'approved') view.approved++;
       else view.rejected++;
-      if (e.selfApproved) selfApproved++;
+      if (e.actor === e.requestedBy) onOwnRequest++; // rejections too, not only self-approvals
     }
   }
 
@@ -70,6 +70,6 @@ export function factoryFloor(entries: AuditEntry[]): FactoryFloor {
     decisions: sum((v) => v.allowed + v.held + v.denied),
     held: sum((v) => v.held),
     approvals: sum((v) => v.approved + v.rejected),
-    selfApproved,
+    onOwnRequest,
   };
 }

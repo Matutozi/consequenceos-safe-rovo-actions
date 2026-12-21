@@ -3,6 +3,7 @@
 
 import { type Approval, DECIDE_WITHIN_MS } from '../gate/approvals';
 import { type Catalog, describeCall } from '../gate/catalog';
+import { ago, span } from './time-words';
 
 export type RequestState = 'waiting_for_approval' | 'approved_ready_to_run' | 'rejected' | 'already_ran' | 'expired';
 
@@ -11,7 +12,7 @@ export interface RequestStatus {
   state: RequestState;
   explanation: string;
   score: number | null;
-  askedAt: string; // ISO 8601, UTC
+  asked: string; // for example "12 minutes ago"; no clock times, see time-words.ts
   ownRequest: boolean;
   selfApproved: boolean;
 }
@@ -24,14 +25,12 @@ export interface ApprovalsResult {
   approvalPage?: string;
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
-
 function stateOf(a: Approval, now: number): { state: RequestState; explanation: string } {
   switch (a.status) {
     case 'pending':
       return {
         state: 'waiting_for_approval',
-        explanation: `Waiting for a Jira administrator to approve or reject it, until ${iso(a.decideBy)}.`,
+        explanation: `Waiting for a Jira administrator to approve or reject it. If nobody decides in the next ${span(a.decideBy - now)}, it expires.`,
       };
     case 'approved': {
       const minutes = Math.max(1, Math.floor(((a.useBy ?? now) - now) / 60_000));
@@ -43,7 +42,7 @@ function stateOf(a: Approval, now: number): { state: RequestState; explanation: 
     case 'rejected':
       return {
         state: 'rejected',
-        explanation: `Rejected. The same request will be refused until ${iso((a.decidedAt ?? now) + DECIDE_WITHIN_MS)}.`,
+        explanation: `Rejected. The same request will be refused for another ${span((a.decidedAt ?? now) + DECIDE_WITHIN_MS - now)}.`,
       };
     case 'used':
       return { state: 'already_ran', explanation: 'Approved and already run. Running it again needs a new approval.' };
@@ -70,7 +69,7 @@ export function toApprovalsResult(
       summary: describeCall(catalog, a.action, a.args),
       ...stateOf(a, now),
       score: a.score,
-      askedAt: iso(a.createdAt),
+      asked: ago(now - a.createdAt),
       ownRequest: a.actor === viewer,
       selfApproved: a.selfApproved,
     }));

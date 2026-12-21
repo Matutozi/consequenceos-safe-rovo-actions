@@ -54,7 +54,7 @@ describe('factory floor', () => {
 
   it('is empty with no entries', () => {
     const floor = factoryFloor([]);
-    expect(floor).toMatchObject({ decisions: 0, held: 0, approvals: 0, selfApproved: 0 });
+    expect(floor).toMatchObject({ decisions: 0, held: 0, approvals: 0, onOwnRequest: 0 });
     expect(floor.stages.map((s) => s.label)).toEqual(['Plan', 'Triage', 'Deliver', 'Clean up']);
     expect(floor.stages.every((s) => s.latest === null)).toBe(true);
   });
@@ -74,7 +74,23 @@ describe('factory floor', () => {
     expect(stage(floor, 'triage')).toMatchObject({ allowed: 0, held: 1, approved: 0, rejected: 1 });
     expect(stage(floor, 'deliver')).toMatchObject({ denied: 1 });
     expect(stage(floor, 'cleanup')).toMatchObject({ held: 1 });
-    expect(floor).toMatchObject({ decisions: 6, held: 3, approvals: 2, selfApproved: 1 });
+    expect(floor).toMatchObject({ decisions: 6, held: 3, approvals: 2, onOwnRequest: 1 });
+  });
+
+  it('counts rejections of your own request as decided by the person who asked', () => {
+    const ownRejection = entry({
+      type: 'approval',
+      actor: 'admin',
+      action: ACTIONS.DELETE_ISSUES,
+      summary: 's',
+      argsHash: 'a',
+      approvalId: 'id',
+      decision: 'rejected',
+      requestedBy: 'admin',
+      selfApproved: false, // only approvals are "self-approved"
+    });
+    const floor = factoryFloor([approval(ACTIONS.BULK_TRANSITION, 'approved', true), ownRejection, approval(ACTIONS.BULK_TRANSITION, 'approved', false)]);
+    expect(floor).toMatchObject({ approvals: 3, onOwnRequest: 2 });
   });
 
   it('shows the newest decision of each stage as latest', () => {

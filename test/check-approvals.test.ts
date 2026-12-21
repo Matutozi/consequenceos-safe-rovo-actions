@@ -51,6 +51,12 @@ describe('check-approvals', () => {
     expect(states['SAFE-2']).toMatchObject({ state: 'approved_ready_to_run' });
     expect(states['SAFE-2']?.explanation).toContain('within 20 minutes');
     expect(states['SAFE-3']).toMatchObject({ state: 'rejected' });
+    expect(states['SAFE-3']?.explanation).toContain('refused for another 24 hours');
+    expect(states['SAFE-1']?.explanation).toContain('in the next 24 hours');
+    expect(states['SAFE-1']?.asked).toBe('10 minutes ago');
+    for (const r of Object.values(states)) {
+      expect(`${r.explanation} ${r.asked}`).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}/); // no ISO dates or clock times
+    }
     expect(states['SAFE-4']).toMatchObject({ state: 'already_ran', selfApproved: true });
 
     clock += USE_WITHIN_MS; // SAFE-5's approval was never used in time

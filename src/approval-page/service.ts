@@ -40,6 +40,7 @@ export interface AuditView {
   check: ChainCheck | null; // null if the log could not be read
   error: string | null;
   recent: AuditEntry[]; // newest first
+  total: number; // entries in the whole log
   floor: FactoryFloor | null; // what the agent did in each stage; null if the log could not be read
 }
 
@@ -50,7 +51,7 @@ export interface PageData {
   audit: AuditView | null;
 }
 
-export const RECENT_AUDIT_ENTRIES = 25;
+export const RECENT_AUDIT_ENTRIES = 200; // the table pages through these, 25 at a time
 
 const APPROVAL_ID = /^apr_[A-Za-z0-9_-]{1,64}$/;
 
@@ -163,10 +164,11 @@ async function readAudit(audit: AuditLog): Promise<AuditView> {
       check: verifyChain(entries),
       error: null,
       recent: entries.slice(-RECENT_AUDIT_ENTRIES).reverse(),
+      total: entries.length,
       floor: factoryFloor(entries),
     };
   } catch {
-    return { check: null, error: 'The audit log could not be read, so it was not checked. Try Refresh.', recent: [], floor: null };
+    return { check: null, error: 'The audit log could not be read, so it was not checked. Try Refresh.', recent: [], total: 0, floor: null };
   }
 }
 

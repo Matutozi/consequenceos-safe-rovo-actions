@@ -197,7 +197,7 @@ function FloorSection({ floor }: { floor: FactoryFloor }) {
       <Heading size="small">Factory floor</Heading>
       <Text>
         What the agent did in each stage, from the audit log: {floor.decisions} decisions, {floor.held} held for a
-        person, {floor.approvals} approved or rejected ({floor.selfApproved} by the person who asked).
+        person, {floor.approvals} approved or rejected ({floor.onOwnRequest} by the person who asked).
       </Text>
       <Inline space="space.150" shouldWrap>
         {floor.stages.map((s) => (
@@ -234,7 +234,8 @@ function AuditSection({ audit }: { audit: AuditView }) {
       )}
       {audit.recent.length === 0 ? null : (
         <DynamicTable
-          caption={`Newest ${audit.recent.length} entries`}
+          caption={audit.total > audit.recent.length ? `Newest ${audit.recent.length} of ${audit.total} entries` : `All ${audit.total} entries`}
+          rowsPerPage={25}
           head={{
             cells: [
               { key: 'seq', content: '#' },
