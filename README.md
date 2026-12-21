@@ -31,6 +31,7 @@ to 100. The policy decides from those, not from the agent's wording:
 | Deliver | Release a version | reversible | 20, +10 per issue not done, +25 per open Highest bug |
 | Clean up | Delete issues | irreversible | 50 + 10 per issue, plus context |
 | Any | What is waiting for approval? | read | 0 |
+| Any | Run my approved request | as the approved action | scored again, as the approved action |
 
 Actions on existing issues take up to 25 issue keys at a time.
 
@@ -66,12 +67,16 @@ When an action is held:
    waiting.
 2. **A Jira administrator decides.** On that page they see the exact action, the issue keys or
    story titles, the score and the reason, and approve or reject it.
-3. **The user asks the agent again** with the same request. It runs once, within 30 minutes.
-   The approval is then used up. Changing anything about the request, even one issue key,
-   makes it a new request.
+3. **The user says *run my approved request*.** The agent runs exactly the arguments that were
+   approved, so nothing has to be retyped. The request still passes the same gate: Jira is
+   read again, the call is scored again, and the approval is used up. It runs once, within 30
+   minutes. With several approved requests, the agent lists them and asks which one.
+   Sending the original request again also works, but changing anything about it, even one
+   issue key, makes it a new request.
 
 The user can ask the agent *what is waiting for approval?* at any time. It answers with each
-request's state: waiting, approved (ask again), rejected, already run or expired.
+request's state: waiting, approved (ready to run), rejected, already run or expired. Only the
+person who asked can run an approved request.
 
 The **Agent approvals** page has two sections that only Jira administrators see:
 - **The factory floor** has a card for each stage (Plan, Triage, Deliver, Clean up). Each
@@ -109,8 +114,8 @@ The **Agent approvals** page has two sections that only Jira administrators see:
    - **Clean up:** *Delete SAFE-9* is always held. Use a throwaway issue for this one.
    - **Approvals:** *What is waiting for approval?*
 
-   For a held action, open the link, approve it, then send the same sentence again and it
-   runs. Send it a third time and it is held again, because each approval works once.
+   For a held action, open the link, approve it, then say *run my approved request* and it
+   runs. Say it again and there is nothing to run, because each approval works once.
 4. **Check the record.** Open **Apps → Agent approvals** to see the factory floor and the
    audit log.
 
@@ -160,6 +165,10 @@ Agent approvals page (jira:globalPage, UI Kit)
 
 ### Mapping from the ConsequenceOS engine
 
+This app is built from [ConsequenceOS](https://github.com/Matutozi/Consequence-OS), a
+standalone gate for agent tool calls written in Go before Codegeist. The app ports the
+engine's model to TypeScript so that it runs inside Forge. It does not call the engine.
+
 | Engine (Go) | This app (TypeScript on Forge) |
 |---|---|
 | Transport adapters | Rovo action handlers |
@@ -170,7 +179,7 @@ Agent approvals page (jira:globalPage, UI Kit)
 | Approval bound to agent + tool + args hash | Approval bound to person + action + args hash |
 | Atomic single use, expiry | `createIfAbsent` on a "used" record; 30-minute validity |
 | Hash-chained audit log and verify | `audit.ts`, with the check shown on the approvals page |
-| Signed receipts | Not in this app (see [THREAT_MODEL.md](THREAT_MODEL.md)) |
+| Signed receipts, checked by the system that runs the action | Done in the ConsequenceOS engine; not in this app (see [THREAT_MODEL.md](THREAT_MODEL.md)) |
 
 ### Permissions
 

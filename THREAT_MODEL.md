@@ -2,8 +2,9 @@
 
 ConsequenceOS Safe Rovo Actions puts a gate between a Rovo agent, the ConsequenceOS Factory,
 and the Jira actions this app gives it: create stories, triage, move, check and release a
-version, delete, and read-only summaries and approval checks. This page says what the gate defends against, how, and what it does not try to
-defend against.
+version, delete, read-only summaries and approval checks, and running an approved request.
+This page says what the gate defends against, how, and what it does not try to defend
+against.
 
 ## What is protected
 
@@ -37,6 +38,7 @@ defend against.
 | The agent reassigns work to someone it picked | Triage assigns only to the user, to nobody or to the project default. The app cannot look up other people: it does not have `read:jira-user`. | `src/actions/triage.ts` |
 | One approval is used twice (retries, replay) | Using an approval atomically creates a "used" record (`FAIL_IF_EXISTS`). Of two simultaneous retries, only one runs. An approval must be used within 30 minutes. A request must be decided within 24 hours. | `src/gate/approvals.ts` |
 | Someone uses an approval granted for another person's identical request | Approvals are looked up by the person who asked plus the call. | `src/gate/approvals.ts` |
+| "Run my approved request" runs something other than what was approved, or skips the gate | It rebuilds the original action's input from the stored, approved arguments and sends it through that action's own handler. So the call is checked, read from Jira, scored and gated again, and the approval is used up atomically. It is held again if its score rose. It offers only the asker's own approved requests. | `src/actions/run-approved.ts`, `src/index.ts` |
 | The agent claims to act for someone else | The actor comes from Forge's invocation context (`principal.accountId`) and must equal Rovo's `context.accountId`. The agent's inputs are never used for identity. | `src/gate/identity.ts` |
 | Someone who is not an approver approves, or the browser lies about who it is | The approval page's server side takes the viewer from Forge's resolver context, never from the browser. It asks Jira, as that user, whether they hold "Administer Jira". Any error means "no". | `src/approval-page/service.ts`, `src/forge/wiring.ts` |
 | Someone sees other people's requests or the audit record | Only Jira administrators see the factory floor and the audit log. Asking the agent "what is waiting?" shows a non-administrator only their own requests. | `src/approval-page/service.ts`, `src/actions/check-approvals.ts` |
@@ -48,7 +50,7 @@ defend against.
 | Two decisions race for the same place in the log | Each entry number is created atomically. The loser retries at the next number, so the chain never forks. | `src/gate/audit.ts` |
 | Approval links or secrets leak through logs | Logs hold only the verdict, the action, the rule and counts. They never hold links, approval IDs, account IDs or arguments. The app has no secrets of its own. | `src/index.ts`, `src/forge/*.ts` |
 
-Unit tests cover each of these: 212 tests, run with `npm run check`.
+Unit tests cover each of these: 224 tests, run with `npm run check`.
 
 ## What the app does not defend against
 
@@ -59,7 +61,10 @@ Unit tests cover each of these: 212 tests, run with `npm run check`.
   app's storage directly could rewrite the audit log from any point and recompute every hash
   after it. The chain only proves that the entries agree with each other. It is not anchored
   outside the app's storage, so **deleting the newest entries** is not detected either.
-  ConsequenceOS's engine signs receipts for this; this app does not.
+  The [ConsequenceOS engine](https://github.com/Matutozi/Consequence-OS) this app is built
+  from handles this with signed receipts: it signs each approved call with keys outside the
+  agent's reach, and the system that runs the action checks the signature. This app runs
+  inside Forge without the engine, so it does not sign receipts.
 - **Anything that does not go through this app.** People editing Jira directly, other apps,
   and Rovo's own built-in skills (for example Rovo Chat moving an issue itself) are not gated.
   The gate covers the actions this app gives its agent.
