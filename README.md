@@ -166,7 +166,7 @@ Agent approvals page (jira:globalPage, UI Kit)
 ### Mapping from the ConsequenceOS engine
 
 This app is built from [ConsequenceOS](https://github.com/Matutozi/Consequence-OS), a
-standalone gate for agent tool calls written in Go before Codegeist. The app ports the
+standalone gate for agent tool calls in Go, started on 2 Nov 2026, before this app. The app ports the
 engine's model to TypeScript so that it runs inside Forge. It does not call the engine.
 
 | Engine (Go) | This app (TypeScript on Forge) |
