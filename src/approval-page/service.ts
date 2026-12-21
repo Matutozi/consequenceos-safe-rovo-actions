@@ -51,7 +51,7 @@ export interface PageData {
   audit: AuditView | null;
 }
 
-export const RECENT_AUDIT_ENTRIES = 200; // the table pages through these, 25 at a time
+export const RECENT_AUDIT_ENTRIES = 200; // the table pages through these, 10 at a time
 
 const APPROVAL_ID = /^apr_[A-Za-z0-9_-]{1,64}$/;
 

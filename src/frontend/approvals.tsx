@@ -42,7 +42,7 @@ const stageCard = xcss({
   borderWidth: 'border.width',
   borderRadius: 'border.radius',
   padding: 'space.150',
-  minWidth: '220px',
+  width: '260px', // the same for every stage, so the cards line up
 });
 
 // Calls the resolver. invoke() returns the resolver's reply as is (or as
@@ -171,7 +171,7 @@ function StageCard({ stage: s }: { stage: StageView }) {
         <Inline space="space.050" shouldWrap>
           <Lozenge appearance="success">{s.allowed} allowed</Lozenge>
           <Lozenge appearance="moved">{s.held} held</Lozenge>
-          {s.denied > 0 ? <Lozenge appearance="removed">{s.denied} denied</Lozenge> : null}
+          <Lozenge appearance="removed">{s.denied} denied</Lozenge>
         </Inline>
         <Text>
           {decided === 0
@@ -235,7 +235,7 @@ function AuditSection({ audit }: { audit: AuditView }) {
       {audit.recent.length === 0 ? null : (
         <DynamicTable
           caption={audit.total > audit.recent.length ? `Newest ${audit.recent.length} of ${audit.total} entries` : `All ${audit.total} entries`}
-          rowsPerPage={25}
+          rowsPerPage={10}
           head={{
             cells: [
               { key: 'seq', content: '#' },
