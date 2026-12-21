@@ -34,9 +34,28 @@ export interface Replay {
   summary: string;
 }
 
+export interface ChoiceItem {
+  number: number;
+  summary: string;
+  approvedMinutesAgo: number;
+  minutesLeftToRun: number | null;
+}
+
 export type Choice =
   | { kind: 'run'; approval: Approval }
-  | { kind: 'reply'; result: { status: 'nothing_to_run' | 'choose'; message: string; requests?: Array<{ number: number; summary: string; approvedAt: string }> } };
+  | { kind: 'reply'; result: { status: 'nothing_to_run' | 'choose'; message: string; requests?: ChoiceItem[] } };
+
+// Whole minutes between two times, never below 0.
+const minutesBetween = (from: number, to: number) => Math.max(0, Math.round((to - from) / 60_000));
+
+// "just now", "1 minute ago", "12 minutes ago". Relative times avoid time
+// zones: the function runs on the server and does not know the user's zone,
+// so a clock time here would not match the approvals page, which shows the
+// browser's local time.
+function ago(minutes: number): string {
+  if (minutes === 0) return 'just now';
+  return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+}
 
 // This person's approved requests that have not run yet, newest first.
 // Only the person who asked can run an approval: it is bound to them.
@@ -47,7 +66,7 @@ export function runnable(recent: Approval[], actor: string): Approval[] {
 // Which request to run. With one approved request, that one. With several,
 // the user picks by number ("which" is 1 for the newest); without a number
 // the agent gets the list to ask with.
-export function choose(requests: Approval[], which: unknown, catalog: Catalog): Choice {
+export function choose(requests: Approval[], which: unknown, catalog: Catalog, now: number = Date.now()): Choice {
   if (requests.length === 0) {
     return {
       kind: 'reply',
@@ -62,16 +81,24 @@ export function choose(requests: Approval[], which: unknown, catalog: Catalog): 
   const n = Number(text);
   if (text !== '' && Number.isInteger(n) && n >= 1 && n <= requests.length) return { kind: 'run', approval: requests[n - 1]! };
   if (text !== '') throw new InputError(`which must be a number from 1 to ${requests.length}.`);
+  const items: ChoiceItem[] = requests.map((a, i) => ({
+    number: i + 1,
+    summary: describeCall(catalog, a.action, a.args),
+    approvedMinutesAgo: minutesBetween(a.decidedAt ?? a.createdAt, now),
+    minutesLeftToRun: a.useBy === null ? null : minutesBetween(now, a.useBy),
+  }));
+  // The numbered list is part of the message, so the user sees the same
+  // numbers the action accepts, whatever list style the agent would use.
+  const lines = items.map((r) => {
+    const left = r.minutesLeftToRun === null ? '' : `, ${r.minutesLeftToRun} min left to run it`;
+    return `${r.number}. ${r.summary} (approved ${ago(r.approvedMinutesAgo)}${left})`;
+  });
   return {
     kind: 'reply',
     result: {
       status: 'choose',
-      message: `You have ${requests.length} approved requests. Say which one to run by its number.`,
-      requests: requests.map((a, i) => ({
-        number: i + 1,
-        summary: describeCall(catalog, a.action, a.args),
-        approvedAt: new Date(a.decidedAt ?? a.createdAt).toISOString(),
-      })),
+      message: `You have ${requests.length} approved requests:\n${lines.join('\n')}\nWhich one should I run? Reply with its number, for example "run 1".`,
+      requests: items,
     },
   };
 }

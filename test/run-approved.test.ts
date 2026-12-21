@@ -65,6 +65,36 @@ describe('choose', () => {
     expect(choose(two, '2', CATALOG)).toMatchObject({ kind: 'run', approval: { id: 'old' } });
     expect(() => choose(two, '3', CATALOG)).toThrow(InputError);
   });
+
+  it('puts a numbered list in the message, with relative times and no clock times', () => {
+    const min = 60_000;
+    const now = 100 * min;
+    const two = [
+      approval({ id: 'new', decidedAt: now - 1 * min, useBy: now + 29 * min }),
+      approval({ id: 'old', decidedAt: now - 3 * min, useBy: now + 27 * min, args: { issueKeys: ['SAFE-2'], toStatus: 'Done' } }),
+    ];
+    const list = choose(two, '', CATALOG, now);
+    if (list.kind !== 'reply') throw new Error('expected a reply');
+    const { message, requests } = list.result;
+    const lines = message.split('\n');
+    expect(lines[1]).toMatch(/^1\. .+ \(approved 1 minute ago, 29 min left to run it\)$/);
+    expect(lines[2]).toMatch(/^2\. .+ \(approved 3 minutes ago, 27 min left to run it\)$/);
+    expect(message).toMatch(/"run 1"/);
+    expect(message).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}/); // no ISO dates or clock times
+    expect(requests).toEqual([
+      { number: 1, summary: expect.any(String), approvedMinutesAgo: 1, minutesLeftToRun: 29 },
+      { number: 2, summary: expect.any(String), approvedMinutesAgo: 3, minutesLeftToRun: 27 },
+    ]);
+  });
+
+  it('says "just now" and never shows negative minutes', () => {
+    const now = 1_000_000;
+    const two = [approval({ id: 'a', decidedAt: now, useBy: now - 5_000 }), approval({ id: 'b', decidedAt: now + 5_000, useBy: null })];
+    const list = choose(two, '', CATALOG, now);
+    if (list.kind !== 'reply') throw new Error('expected a reply');
+    expect(list.result.message).toMatch(/^1\. .+ \(approved just now, 0 min left to run it\)$/m);
+    expect(list.result.message).toMatch(/^2\. .+ \(approved just now\)$/m);
+  });
 });
 
 describe('replayOf', () => {

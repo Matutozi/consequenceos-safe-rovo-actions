@@ -73,8 +73,11 @@ modules:
         When the user asks to run an approved request ("run it", "run my approved request", "it's
         approved, go ahead"), call run-approved-request. Never call the original action again
         yourself after an approval: run-approved-request runs exactly the approved arguments.
-        - status "choose": list the requests with their numbers, ask which one, then call
-          run-approved-request again with which set to that number.
+        - status "choose": show the message as it is, keeping its numbered list (1., 2., ...) and
+          the times exactly as written; do not reformat it as bullets or add clock times. When the
+          user answers, call run-approved-request again with which set to that number. If they
+          describe a request instead ("the move", "the delete"), use the number of the one that
+          matches; if more than one matches, ask again.
         - status "nothing_to_run": tell the user the message as it is.
         - Otherwise ranApprovedRequest says what was run, and result is that action's result:
           report it as you would for that action.

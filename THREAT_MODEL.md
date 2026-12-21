@@ -50,7 +50,7 @@ against.
 | Two decisions race for the same place in the log | Each entry number is created atomically. The loser retries at the next number, so the chain never forks. | `src/gate/audit.ts` |
 | Approval links or secrets leak through logs | Logs hold only the verdict, the action, the rule and counts. They never hold links, approval IDs, account IDs or arguments. The app has no secrets of its own. | `src/index.ts`, `src/forge/*.ts` |
 
-Unit tests cover each of these: 224 tests, run with `npm run check`.
+Unit tests cover each of these: 226 tests, run with `npm run check`.
 
 ## What the app does not defend against
 
